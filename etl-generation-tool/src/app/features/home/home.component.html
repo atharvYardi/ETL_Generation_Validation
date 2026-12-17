@@ -1,0 +1,125 @@
+<div class="container-fluid cafe-page page dash">
+  <header class="page-header page-header--flat dash-header">
+    <div>
+      <h1 class="page-title">ETL Generation and Validation Tool</h1>
+      <p class="page-lead">Generate ETL files in three simple steps.</p>
+    </div>
+    <div class="row-actions">
+      <button type="button" class="btn btn-outline" [disabled]="generated() === 0 || exportProgress() !== null" (click)="downloadAll()" [title]="generated() === 0 ? 'Available after you generate at least one ETL' : 'One ETL_Export.zip with a folder per property code'">
+        @if (exportProgress()) {
+          <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+          Preparing ZIP…
+        } @else {
+          Download ZIP
+        }
+      </button>
+    </div>
+  </header>
+
+  <ol class="stepper" aria-label="Steps">
+    @for (s of steps(); track s.n; let last = $last) {
+      <li class="stepper-item" [class.done]="s.done" [class.active]="s.active">
+        <span class="stepper-dot" aria-hidden="true">{{ s.done ? '✓' : s.n }}</span>
+        <span class="stepper-label">{{ s.label }}</span>
+      </li>
+      @if (!last) { <li class="stepper-line" aria-hidden="true" [class.done]="s.done"></li> }
+    }
+  </ol>
+
+  <section class="card shadow-sm dash-card">
+    <div class="card-body">
+      <h2 class="card-heading"><span class="num" aria-hidden="true">1</span>Upload Source Files</h2>
+      <div class="upload-grid">
+        @for (s of sources; track s.kind) {
+          <etl-upload-card
+            variant="large"
+            [def]="s.def"
+            [files]="state.shared()[s.kind]?.files ?? emptyFiles"
+            [name]="state.shared()[s.kind]?.name ?? ''"
+            [disabled]="state.busy()"
+            (picked)="onPicked(s.kind, $event)"
+            (cleared)="onCleared(s.kind)"
+          />
+        }
+      </div>
+      <etl-property-groups [grouping]="grouping()" [labels]="sourceLabels" [codesOnly]="true" />
+      <p class="muted layout-help">
+        Different column names? <a routerLink="/layout-mapping">Layout Mapping</a>@if (layout.active(); as l) { · <strong>{{ l.name }}</strong>}
+      </p>
+
+      <div class="settings" role="group" aria-label="Settings">
+        <label class="setting" title="Tool addition, not part of the workbook macros. Every use is written to the run log. If a Compliance Workbook has no Property Code, its code is found in the Property Matrix by the property name.">
+          <input type="checkbox" [checked]="state.matrixLookup()" (change)="state.matrixLookup.set($any($event.target).checked)" />
+          <span class="setting-tick" aria-hidden="true"></span>
+          <span>Match properties by name if code is missing</span>
+        </label>
+        <label class="setting" title="Tool addition, not part of the workbook macros. Switch off to generate every Property Matrix row, as the macro does. On = the Property ETL only has the properties in your Compliance Workbooks.">
+          <input type="checkbox" [checked]="state.limitPropertyToCompliance()" (change)="state.limitPropertyToCompliance.set($any($event.target).checked)" />
+          <span class="setting-tick" aria-hidden="true"></span>
+          <span>Generate only uploaded properties</span>
+        </label>
+      </div>
+    </div>
+  </section>
+
+  <section class="card shadow-sm dash-card">
+    <div class="card-body">
+      <div class="card-top">
+        <h2 class="card-heading"><span class="num" aria-hidden="true">2</span>Select ETLs</h2>
+        <div class="row-actions">
+          <button type="button" class="btn btn-ghost btn-sm" (click)="selectAll(true)">Select All</button>
+          <button type="button" class="btn btn-ghost btn-sm" (click)="selectAll(false)">Clear All</button>
+        </div>
+      </div>
+      <div class="etl-grid" role="group" aria-label="ETL objects">
+        @for (m of objects; track m.id) {
+          <label class="etl-card" [class.checked]="isSelected(m.id)" [title]="m.summary">
+            <input type="checkbox" [checked]="isSelected(m.id)" (change)="toggle(m.id)" />
+            <span class="etl-icon" aria-hidden="true">{{ iconOf(m) }}</span>
+            <span class="etl-name">{{ labelOf(m) }}</span>
+            <span class="etl-check" aria-hidden="true">✓</span>
+          </label>
+        }
+      </div>
+    </div>
+  </section>
+
+  <section class="card shadow-sm dash-card generate">
+    <div class="card-body">
+      <div class="generate-row">
+        <h2 class="card-heading"><span class="num" aria-hidden="true">3</span>Generate</h2>
+        <p class="selected-count"><strong>{{ selectedModules().length }}</strong> of {{ objects.length }} ETLs selected</p>
+        <button type="button" class="btn btn-primary generate-btn" [disabled]="runnable().length === 0 || state.busy()" [title]="generateTitle()" (click)="runSelected()">
+          @if (state.busy()) {
+            <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+            Generating…
+          } @else {
+            Generate ETLs
+            <span class="count-pill">{{ selectedModules().length }}</span>
+          }
+        </button>
+      </div>
+      @if (batch(); as b) {
+        <div class="progress-block" role="status" aria-live="polite">
+          <div class="progress-track"><div class="progress-fill" [style.width.%]="pct(current() ? { done: b.done + current()!.done / current()!.total, total: b.total } : b)"></div></div>
+          <p class="muted">{{ b.message }}@if (current(); as c) { — {{ c.message }} }</p>
+        </div>
+      }
+      @if (exportProgress(); as ep) {
+        <div class="progress-block" role="status" aria-live="polite">
+          <div class="progress-track"><div class="progress-fill" [style.width.%]="pct(ep)"></div></div>
+          <p class="muted">{{ ep.message }}</p>
+        </div>
+      }
+    </div>
+  </section>
+
+  @if (summary().length > 0) {
+    <section class="card shadow-sm dash-card">
+      <div class="card-body">
+        <h2 class="card-heading"><span class="num done" aria-hidden="true">✓</span>Results · {{ summary().length }} {{ summary().length === 1 ? 'property' : 'properties' }}</h2>
+        <etl-property-summary [rows]="summary()" />
+      </div>
+    </section>
+  }
+</div>

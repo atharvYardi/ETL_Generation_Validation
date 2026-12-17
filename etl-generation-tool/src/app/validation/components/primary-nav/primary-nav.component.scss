@@ -1,0 +1,183 @@
+﻿/*
+ * Section navigation, shown at the top of the left sidebar (a vertical list).
+ * On narrow screens it becomes a horizontally scrolling pill strip.
+ * The host is positioned so the visually-hidden text is clipped with the scrolling list.
+ */
+:host {
+  display: block;
+  position: relative;
+}
+
+.primary-nav {
+  padding: 1rem 0.75rem 0.85rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.primary-nav-heading {
+  margin: 0 0 0.4rem;
+  padding: 0 0.5rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  /* #64748b on white = 4.8:1 (the old #94a3b8 was only 2.6:1, below the 4.5:1 text minimum) */
+  color: var(--text-muted);
+}
+
+.primary-nav-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.primary-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 38px;
+  padding: 0.45rem 0.6rem 0.45rem 0.75rem;
+  border-radius: var(--radius-control);
+  border-left: 3px solid transparent;
+  color: var(--body-color);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none;
+  transition:
+    color 0.12s var(--ease-ui),
+    background 0.12s var(--ease-ui),
+    border-color 0.12s var(--ease-ui);
+
+  &:hover:not(.primary-nav-link--disabled):not(.primary-nav-link--active) {
+    color: var(--primary);
+    background: var(--surface-alt);
+
+    .primary-nav-icon {
+      color: var(--primary);
+    }
+  }
+
+  &:focus-visible {
+    outline: var(--vt-focus-ring);
+    outline-offset: -2px;
+  }
+
+  /* Square left edge so the 3px bar stays straight instead of following the corner radius */
+  &--active {
+    background: var(--nav-active-bg);
+    border-left-color: var(--primary);
+    border-radius: 0 var(--radius-control) var(--radius-control) 0;
+    color: var(--primary);
+    font-weight: 700;
+
+    .primary-nav-icon {
+      color: var(--primary);
+    }
+  }
+
+  &--disabled {
+    color: var(--text-muted);
+    cursor: not-allowed;
+
+    .primary-nav-icon {
+      color: var(--text-muted);
+    }
+  }
+}
+
+.primary-nav-icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: color 0.12s var(--ease-ui);
+}
+
+.primary-nav-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.primary-nav-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 0.25rem;
+  padding: 0.12rem 0.5rem 0.12rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+
+  &[data-state='ok'] {
+    color: var(--success-text);
+    background: var(--success-bg);
+  }
+
+  &[data-state='warn'] {
+    color: var(--warning-text);
+    background: var(--warning-bg);
+  }
+}
+
+/* Narrow screens: pill strip. Same breakpoint as the shell sidebar, which only stacks above the page at 768px. */
+@media (max-width: 768px) {
+  .primary-nav {
+    padding: 0.55rem var(--space-page-x);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .primary-nav-heading {
+    display: none;
+  }
+
+  .primary-nav-list {
+    display: flex;
+    gap: 0.35rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .primary-nav-link {
+    border-left: none;
+    border: 1px solid var(--tab-border);
+    border-radius: 999px;
+    padding: 0.35rem 0.75rem;
+    min-height: 0;
+    white-space: nowrap;
+
+    &--active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+
+      .primary-nav-icon {
+        color: #fff;
+      }
+    }
+
+    &--disabled {
+      border-color: var(--border-subtle);
+    }
+  }
+
+  .primary-nav-label {
+    flex: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .primary-nav-link,
+  .primary-nav-icon {
+    transition: none;
+  }
+}

@@ -1,0 +1,971 @@
+$blue: var(--primary);
+$blue-soft: var(--nav-active-bg);
+$line: var(--border-color);
+$ink: var(--body-color);
+$muted: var(--text-muted);
+
+/* The page scrolls normally (no locked height), so the sticky action panel can follow the user. */
+:host {
+  display: block;
+  /* Layout follows the space beside the sidebar, not the screen width (see @container rules). */
+  container: module / inline-size;
+}
+
+.yardi-module-page {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding-bottom: 1.5rem;
+}
+
+// ---- Header -------------------------------------------------------------------------------------
+.page-top {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  /* Same title position and gap above the tabs as the Results tab, so switching tabs does not shift the page. */
+  margin-bottom: 0;
+  padding: 1.1rem var(--space-page-x) 0.85rem;
+}
+
+.page-top-main {
+  min-width: 0;
+}
+
+.breadcrumb {
+  font-size: 0.75rem;
+  color: $muted;
+  display: flex;
+  gap: 0.35rem;
+
+  .current {
+    color: var(--body-color);
+    font-weight: 600;
+  }
+}
+
+.page-title {
+  margin: 0;
+  font-size: var(--font-size-page);
+  font-weight: 700;
+  color: $ink;
+  letter-spacing: -0.01em;
+}
+
+.page-sub {
+  margin: 0.35rem 0 0;
+  font-size: 0.8125rem;
+  color: $muted;
+  max-width: 52rem;
+  line-height: 1.4;
+}
+
+// ---- Shared files: a single line of badges -------------------------------------------------------
+.shared-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.5rem;
+}
+
+.shared-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.7rem 0.2rem 0.3rem;
+  border: 1px solid var(--success-border);
+  border-radius: 999px;
+  background: var(--success-bg);
+  color: var(--success-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: var(--success-bg);
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+}
+
+.shared-chip-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #1ead67;
+  color: #fff;
+  font-size: 0.625rem;
+  font-weight: 800;
+}
+
+.shared-chip--missing {
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger);
+
+  .shared-chip-icon {
+    background: var(--danger);
+  }
+}
+
+.shared-manage-link {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: $blue;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+// ---- Body ---------------------------------------------------------------------------------------
+/* Single column: uploads then footer actions (aligned like Data Setup Next row). */
+.module-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 0 var(--space-page-x) 1.25rem;
+}
+
+.module-layout-main {
+  container: reports / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.dash-upload-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: clamp(0.85rem, 2vw, 1.25rem);
+}
+
+.validate-footer {
+  margin-top: 0.35rem;
+  padding-top: 0.5rem;
+}
+
+.next-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.next-hint {
+  flex: 1 1 12rem;
+  min-width: 0;
+  font-size: var(--font-size-body);
+  color: $muted;
+  text-align: left;
+}
+
+.next-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 8rem;
+  justify-content: center;
+  font-weight: var(--font-weight-bold);
+}
+
+.validate-footer-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+
+  .btn {
+    min-height: 2.25rem;
+  }
+}
+
+.module-layout-aside {
+  position: sticky;
+  top: calc(var(--layout-header-height) + 1rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem 1.15rem 1.1rem;
+}
+
+.aside-title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: $ink;
+}
+
+.yardi-card {
+  background: #fff;
+  border: 1px solid $line;
+  border-radius: 12px;
+  box-shadow: var(--shadow-sm);
+}
+
+.upload-notice {
+  margin: 0;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.8125rem;
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  border-radius: 8px;
+  color: var(--warning-text);
+}
+
+// ---- Property + progress strip ------------------------------------------------------------------
+.property-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+  padding: 0.75rem 1.25rem;
+}
+
+.strip-seg {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.strip-seg--divider {
+  flex: 1 1 auto;
+  padding-left: 1.5rem;
+  border-left: 1px solid $line;
+}
+
+.strip-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--nav-active-bg), var(--row-highlight));
+  color: $blue;
+}
+
+.strip-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.strip-label {
+  margin: 0;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: $muted;
+}
+
+.strip-value {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: $ink;
+}
+
+.strip-select {
+  border: none;
+  background: transparent;
+  padding: 0 1.25rem 0 0;
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: $ink;
+  cursor: pointer;
+  max-width: 22rem;
+  text-overflow: ellipsis;
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-muted) 50%),
+    linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+  background-position: calc(100% - 9px) 55%, calc(100% - 4px) 55%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+
+  &:focus-visible {
+    outline: 2px solid $blue;
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+  margin-left: auto;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  color: var(--text-muted);
+  background: var(--surface-alt);
+  white-space: nowrap;
+
+  &[data-tone='success'] {
+    color: var(--success-text);
+    background: var(--success-bg);
+  }
+
+  &[data-tone='warning'] {
+    color: var(--warning-text);
+    background: var(--warning-bg);
+  }
+}
+
+// ---- Required reports: upload tiles --------------------------------------------------------------
+.reports-card {
+  padding: 1.1rem 1.25rem 1.25rem;
+}
+
+.reports-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 1rem;
+}
+
+.reports-head-text {
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+.reports-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: $ink;
+}
+
+.reports-sub {
+  margin: 0.15rem 0 0;
+  font-size: 0.8125rem;
+  color: $muted;
+  line-height: 1.45;
+}
+
+.reports-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 170px;
+}
+
+.reports-progress-label {
+  font-size: 0.75rem;
+  color: $muted;
+  text-align: right;
+
+  strong {
+    color: $ink;
+    font-size: 0.875rem;
+  }
+}
+
+.reports-progress-track {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  overflow: hidden;
+}
+
+.reports-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--primary), $blue);
+  transition: width 0.4s var(--ease-ui);
+
+  &--done {
+    background: linear-gradient(90deg, var(--success), var(--success));
+  }
+}
+
+.report-rows {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.upload-tile {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  align-items: center;
+  gap: 0.85rem 1.5rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid $line;
+  border-left: 4px solid var(--tab-border);
+  border-radius: 12px;
+  background: #fff;
+  transition:
+    border-color 0.15s var(--ease-ui),
+    box-shadow 0.15s var(--ease-ui),
+    background 0.15s var(--ease-ui);
+
+  &:hover {
+    border-color: var(--tab-border);
+    border-left-color: $blue;
+    box-shadow: var(--shadow-md);
+  }
+
+  &--loaded,
+  &--loaded:hover {
+    border-color: var(--success-border);
+    border-left-color: #1ead67;
+    background: linear-gradient(90deg, var(--success-bg), #fff 60%);
+  }
+
+  &--drag,
+  &--drag:hover {
+    border-color: $blue;
+    border-left-color: $blue;
+    box-shadow: 0 0 0 3px rgba(0, 114, 206, 0.18);
+  }
+}
+
+.tile-info {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.tile-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, var(--nav-active-bg), var(--row-highlight));
+  color: $blue;
+  transition:
+    background 0.2s var(--ease-ui),
+    color 0.2s var(--ease-ui);
+}
+
+.upload-tile--loaded .tile-icon {
+  background: linear-gradient(135deg, var(--success-bg), var(--success-bg));
+  color: var(--success-text);
+}
+
+.tile-text {
+  min-width: 0;
+}
+
+.tile-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+.tile-name {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: $ink;
+}
+
+.badge-required,
+.badge-optional {
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+}
+
+.badge-required {
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+
+.badge-optional {
+  color: $muted;
+  background: var(--surface-alt);
+}
+
+.tile-desc {
+  margin: 0.2rem 0 0;
+  font-size: 0.75rem;
+  color: $muted;
+  line-height: 1.4;
+}
+
+/* Empty: a real drop target, the whole area is clickable. */
+.tile-drop {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-height: 72px;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1.5px dashed var(--tab-border);
+  border-radius: 10px;
+  background: var(--nav-active-bg);
+  cursor: pointer;
+  transition:
+    border-color 0.15s var(--ease-ui),
+    background 0.15s var(--ease-ui);
+
+  &:hover {
+    border-color: $blue;
+    background: var(--nav-active-bg);
+
+    .tile-drop-icon {
+      background: $blue;
+      color: #fff;
+      transform: translateY(-2px);
+    }
+  }
+
+  &:focus-within {
+    border-style: solid;
+    border-color: $blue;
+    outline: var(--vt-focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+.tile-drop-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--row-highlight);
+  color: $blue;
+  transition:
+    background 0.15s var(--ease-ui),
+    color 0.15s var(--ease-ui),
+    transform 0.15s var(--ease-ui);
+}
+
+.tile-drop-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.tile-drop-title {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: $ink;
+}
+
+.tile-drop-sub {
+  font-size: 0.75rem;
+  color: $muted;
+}
+
+.tile-drop-link {
+  color: $blue;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Loaded: a file card with icon actions. */
+.tile-file {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-height: 72px;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--success-border);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.tile-file-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+
+.tile-file-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.tile-file-name {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: $ink;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tile-file-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.75rem;
+  color: $muted;
+
+  app-icon {
+    color: #1ead67;
+  }
+}
+
+.tile-file-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.1rem;
+  flex-shrink: 0;
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background 0.12s var(--ease-ui),
+    color 0.12s var(--ease-ui),
+    border-color 0.12s var(--ease-ui);
+
+  &:hover {
+    background: $blue-soft;
+    color: $blue;
+  }
+
+  &:active {
+    transform: scale(0.94);
+  }
+
+  &:focus-visible,
+  &:focus-within {
+    outline: var(--vt-focus-ring);
+    outline-offset: 1px;
+  }
+
+  &--danger:hover {
+    background: var(--danger-bg);
+    color: #c3392e;
+  }
+}
+
+/* Shown while a file is dragged over a tile. */
+.tile-drag-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  border: 2px dashed $blue;
+  border-radius: inherit;
+  background: var(--nav-active-bg);
+  color: $blue;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.12s var(--ease-ui);
+}
+
+.upload-tile--drag .tile-drag-overlay {
+  opacity: 1;
+  visibility: visible;
+}
+
+// ---- Info banner --------------------------------------------------------------------------------
+.info-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-top: 0.85rem;
+  padding: 0.6rem 0.9rem;
+  border-radius: 8px;
+  background: var(--nav-active-bg);
+  color: var(--body-color);
+  font-size: 0.8125rem;
+
+  &[data-tone='success'] {
+    background: var(--success-bg);
+    color: var(--success-text);
+  }
+
+  &[data-tone='warning'] {
+    background: var(--warning-bg);
+    color: var(--warning-text);
+  }
+
+  &[data-tone='danger'] {
+    background: var(--danger-bg);
+    color: var(--danger);
+  }
+}
+
+.info-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: $blue;
+}
+
+.info-banner[data-tone='success'] .info-icon {
+  color: #1ead67;
+}
+
+.info-banner[data-tone='warning'] .info-icon {
+  color: var(--warning);
+}
+
+.info-banner[data-tone='danger'] .info-icon {
+  color: var(--danger);
+}
+
+// ---- Actions (right-hand panel) -----------------------------------------------------------------
+.info-banner--stacked {
+  margin-top: 0;
+  align-items: flex-start;
+
+  .info-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+  }
+
+  .info-detail,
+  .info-stats {
+    font-size: 0.75rem;
+    opacity: 0.9;
+  }
+}
+
+.btn-validate-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 1.4rem;
+  background: var(--btn-primary);
+  border: 1px solid var(--btn-primary);
+  border-radius: var(--radius-btn);
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 700;
+
+  &:hover:not(:disabled) {
+    background: var(--btn-primary-hover);
+    border-color: var(--btn-primary-hover);
+    color: #fff;
+  }
+
+  &:focus-visible {
+    outline: var(--vt-focus-ring);
+    outline-offset: var(--focus-ring-offset);
+  }
+
+  &:disabled {
+    background: var(--btn-primary);
+    border-color: var(--btn-primary);
+    color: #fff;
+    opacity: 1;
+    cursor: not-allowed;
+  }
+}
+
+.btn-validate-arrow {
+  line-height: 1;
+}
+
+.btn-spinner {
+  width: 15px;
+  height: 15px;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-spinner {
+    animation-duration: 2s;
+  }
+
+  .upload-tile,
+  .tile-drop,
+  .tile-drop-icon,
+  .reports-progress-fill {
+    transition: none;
+  }
+}
+
+.btn-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 1rem;
+  background: var(--btn-secondary);
+  border: 1px solid var(--btn-secondary);
+  border-radius: var(--radius-btn);
+  color: #000;
+  font-size: 0.8125rem;
+  font-weight: 700;
+
+  &:hover {
+    border-color: var(--btn-secondary-hover);
+    color: #000;
+    background: var(--btn-secondary-hover);
+  }
+}
+
+.btn-validate-block {
+  width: 100%;
+  justify-content: center;
+  padding: 0.7rem 1rem;
+  font-size: 0.9375rem;
+}
+
+.btn-download-block {
+  width: 100%;
+  justify-content: center;
+  text-decoration: none;
+}
+
+// ---- Responsive ---------------------------------------------------------------------------------
+/* Tiles stack (info above drop area) when their own column gets narrow. */
+@container reports (max-width: 700px) {
+  .upload-tile {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Not enough room for two columns: actions move below the reports (no sticky overlap). */
+@container module (max-width: 980px) {
+  .module-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .module-layout-aside {
+    position: static;
+  }
+}
+
+@media (max-width: 768px) {
+  .page-top,
+  .module-layout {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+
+  .strip-seg--divider {
+    padding-left: 0;
+    border-left: none;
+  }
+
+  .pill {
+    margin-left: 0;
+  }
+
+}
+
+/* Upload & validate / Results tabs under the page title */
+.module-tabs-wrap {
+  padding: 0 var(--space-page-x);
+  margin-bottom: 0.85rem;
+}
+
+/* Folder choose + multi-property tip (existing behaviour, restyled to match the tiles) */
+.tile-drop-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.tile-folder-btn {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0.25rem 0.65rem;
+  border: 1px solid var(--tab-border);
+  border-radius: var(--radius-btn);
+  background: #fff;
+  color: var(--body-color);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 0.12s var(--ease-ui),
+    color 0.12s var(--ease-ui),
+    background-color 0.12s var(--ease-ui);
+
+  &:hover,
+  &:focus-within {
+    border-color: var(--primary);
+    color: var(--primary);
+    background: var(--nav-active-bg);
+  }
+}
+
+.reports-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0.9rem 0 0;
+  padding: 0.6rem 0.9rem;
+  border-radius: 8px;
+  background: var(--nav-active-bg);
+  color: var(--body-color);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+
+  app-icon {
+    flex-shrink: 0;
+    margin-top: 0.12rem;
+    color: var(--primary);
+  }
+}

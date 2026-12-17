@@ -1,0 +1,172 @@
+<div class="hd-backdrop cafe-modal-backdrop" (mousedown)="backdropClick($event)">
+  <div #dialog class="hd cafe-modal-dialog" [class.hd--big]="enlarged()" role="dialog" aria-modal="true" aria-labelledby="hd-title" tabindex="-1">
+    <!-- title bar -->
+    <header class="hd-bar">
+      <h2 id="hd-title" class="hd-title">{{ appName() }} Help</h2>
+      <div class="hd-bar-actions">
+        <button type="button" class="hd-bar-btn" (click)="enlarged.set(!enlarged())" [attr.aria-pressed]="enlarged()" [title]="enlarged() ? 'Restore size' : 'Enlarge'" [attr.aria-label]="enlarged() ? 'Restore size' : 'Enlarge'">
+          <etl-help-icon name="external" [size]="20" />
+        </button>
+        <button type="button" class="hd-bar-btn" (click)="close()" title="Close" aria-label="Close help">
+          <etl-help-icon name="close" [size]="22" />
+        </button>
+      </div>
+    </header>
+
+    <!-- tabs + search -->
+    <div class="hd-tabs">
+      <div class="hd-tab-list" role="tablist">
+        <button type="button" role="tab" class="hd-tab" [class.hd-tab--on]="tab() === 'help'" [attr.aria-selected]="tab() === 'help'" (click)="goHome()">
+          <etl-help-icon name="book" [size]="22" />
+          <span>Help</span>
+        </button>
+        <button type="button" role="tab" class="hd-tab" [class.hd-tab--on]="tab() === 'release'" [attr.aria-selected]="tab() === 'release'" (click)="tab.set('release')">
+          <etl-help-icon name="megaphone" [size]="22" />
+          <span>Release Updates</span>
+        </button>
+      </div>
+      <label class="hd-search">
+        <input type="search" placeholder="Search" aria-label="Search help" [value]="query()" (input)="setQuery($any($event.target).value)" />
+        <etl-help-icon name="search" [size]="16" />
+      </label>
+    </div>
+
+    <div class="hd-body">
+      @if (tab() === 'help') {
+        <!-- left tree -->
+        @if (!navHidden()) {
+          <nav class="hd-nav" aria-label="Help topics">
+            <div class="hd-nav-top">
+              <button type="button" class="hd-nav-home" [class.hd-nav-home--on]="view().kind === 'home'" (click)="goHome()">
+                <etl-help-icon name="home" [size]="14" />
+                <span>Home</span>
+              </button>
+              <button type="button" class="hd-nav-collapse" (click)="navHidden.set(true)" title="Hide topics" aria-label="Hide topics">
+                <etl-help-icon name="left" [size]="14" />
+              </button>
+            </div>
+            @for (s of sections; track s.id) {
+              <button type="button" class="hd-nav-section" [attr.aria-expanded]="isSectionOpen(s.id)" (click)="toggleSection(s.id)">
+                <etl-help-icon [name]="isSectionOpen(s.id) ? 'down' : 'right'" [size]="12" />
+                <span>{{ s.label }}</span>
+              </button>
+              @if (isSectionOpen(s.id)) {
+                <ul class="hd-nav-items">
+                  @for (a of articlesOf(s.articles); track a.id) {
+                    <li>
+                      <button type="button" class="hd-nav-item" [class.hd-nav-item--on]="isActive(a.id)" [attr.aria-current]="isActive(a.id) ? 'page' : null" (click)="openArticle(a.id)">
+                        {{ a.title }}
+                      </button>
+                    </li>
+                  }
+                </ul>
+              }
+            }
+          </nav>
+        } @else {
+          <button type="button" class="hd-nav-open" (click)="navHidden.set(false)" title="Show topics" aria-label="Show topics">
+            <etl-help-icon name="right" [size]="14" />
+          </button>
+        }
+
+        <!-- right content -->
+        <div #content class="hd-content">
+          @if (article(); as a) {
+            <div class="hd-tools tools">
+              <button type="button" class="hd-tool" (click)="copyArticle()" [title]="copied() ? 'Copied' : 'Copy article text'" aria-label="Copy article text">
+                <etl-help-icon name="share" [size]="17" />
+              </button>
+              <button type="button" class="hd-tool" (click)="print()" title="Print" aria-label="Print article">
+                <etl-help-icon name="print" [size]="17" />
+              </button>
+              @if (copied()) {
+                <span class="hd-copied" role="status">Copied</span>
+              }
+            </div>
+            <button type="button" class="hd-back" (click)="goHome()">
+              <etl-help-icon name="home" [size]="15" />
+              <span>Related Articles</span>
+            </button>
+            <h3 class="hd-article-title">{{ a.title }}</h3>
+            <p class="hd-article-section">{{ a.section }}</p>
+
+            @for (b of a.blocks; track $index) {
+              @switch (b.kind) {
+                @case ('p') {
+                  <p class="hd-p">{{ b.text }}</p>
+                }
+                @case ('list') {
+                  <ul class="hd-list">
+                    @for (i of b.items; track $index) {
+                      <li>{{ i }}</li>
+                    }
+                  </ul>
+                }
+                @case ('note') {
+                  <div class="hd-note" role="note">
+                    <etl-help-icon name="info" [size]="16" />
+                    <span>{{ b.text }}</span>
+                  </div>
+                }
+                @case ('steps') {
+                  @if (b.heading) {
+                    <h4 class="hd-steps-heading">{{ b.heading }}</h4>
+                  }
+                  <ol class="hd-steps">
+                    @for (s of b.items; track $index; let n = $index) {
+                      <li class="hd-step">
+                        <span class="hd-step-n" aria-hidden="true">{{ n + 1 }}</span>
+                        <span class="hd-step-text"><strong>{{ s.title }}</strong> — {{ s.text }}</span>
+                      </li>
+                    }
+                  </ol>
+                }
+              }
+            }
+          } @else {
+            <h3 class="hd-home-title">
+              <etl-help-icon name="home" [size]="18" />
+              <span>{{ query().trim() ? 'Search results' : 'Related Articles' }}</span>
+            </h3>
+            <p class="hd-ask">{{ query().trim() ? listed().length + (listed().length === 1 ? ' article' : ' articles') + ' found' : 'How can we help you?' }}</p>
+            @if (listed().length > 0) {
+              <ul class="hd-articles">
+                @for (a of listed(); track a.id) {
+                  <li>
+                    <button type="button" class="hd-article" (click)="openArticle(a.id)">
+                      <etl-help-icon name="doc" [size]="16" />
+                      <span class="hd-article-text">
+                        <span class="hd-article-name">{{ a.title }}</span>
+                        <span class="hd-article-cat">{{ a.section }}</span>
+                      </span>
+                    </button>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="hd-p">Nothing matches "{{ query() }}". Try another word.</p>
+            }
+          }
+        </div>
+      } @else {
+        <div #content class="hd-content hd-content--wide">
+          <h3 class="hd-home-title">
+            <etl-help-icon name="megaphone" [size]="18" />
+            <span>Release Updates</span>
+          </h3>
+          @for (r of release; track r.version + r.date) {
+            <div class="hd-release-item">
+              <div class="hd-release-head"><strong>{{ r.version }}</strong> <span>{{ r.date }}</span></div>
+              <ul class="hd-list">
+                @for (i of r.items; track $index) {
+                  <li>{{ i }}</li>
+                }
+              </ul>
+            </div>
+          }
+        </div>
+      }
+    </div>
+    <footer class="hd-footer">Created by Atharv S Bandewar</footer>
+  </div>
+</div>

@@ -1,0 +1,211 @@
+﻿.bulk-matrix {
+  position: relative;
+  min-width: 0;
+}
+
+.bulk-matrix--busy {
+  pointer-events: none;
+  opacity: 0.92;
+}
+
+.bulk-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.75);
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--primary);
+  border-radius: var(--radius-card);
+}
+
+.yardi-upload-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.bulk-alert {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 1rem 0 0;
+  padding: 0.55rem 0.85rem;
+  border-radius: var(--radius-control);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.bulk-alert--ok {
+  background: var(--success-bg);
+  color: var(--success-text);
+  border: 1px solid var(--success-border);
+}
+
+.bulk-alert--compact {
+  margin-top: 0.5rem;
+  padding: 0.35rem 0.65rem;
+  font-size: 0.75rem;
+}
+
+.bulk-alert--error {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border: 1px solid var(--danger-border);
+}
+
+.optional-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  align-self: flex-start;
+  border: 1px dashed var(--tab-border);
+  background: #fff;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  padding: 0.35rem 0.75rem;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+
+  transition:
+    border-color 0.12s ease,
+    color 0.12s ease,
+    background 0.12s ease;
+
+  &:hover {
+    border-color: var(--purple);
+    color: var(--purple);
+    background: var(--purple-bg);
+  }
+
+  &:focus-visible {
+    outline: var(--vt-focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+.optional-toggle--hide {
+  border-style: solid;
+  border-color: transparent;
+  background: transparent;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  padding: 0.1rem 0.25rem;
+}
+
+.optional-toggle-plus {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--purple-bg);
+  color: var(--purple);
+  font-weight: 800;
+}
+
+.optional-toggle-tag {
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--purple);
+  background: var(--purple-bg);
+  padding: 0.1rem 0.4rem;
+  border-radius: 999px;
+}
+
+.property-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+.property-card {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card);
+  padding: 0.85rem 1rem;
+  background: #fff;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.property-card--ready {
+  border-color: rgba(0, 114, 206, 0.35);
+  box-shadow: 0 0 0 1px rgba(0, 114, 206, 0.08);
+}
+
+.property-card-title {
+  margin: 0 0 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--body-color);
+}
+
+.property-card-docs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin-bottom: 0.25rem;
+
+    &:last-child {
+      margin-bottom: 0;
+    }
+
+    &.ok {
+      color: var(--body-color);
+      font-weight: 600;
+    }
+
+    app-icon {
+      color: var(--text-muted);
+    }
+
+    &.ok app-icon {
+      color: var(--success);
+    }
+  }
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tab-border);
+  flex-shrink: 0;
+}
+
+.bulk-hint {
+  margin: 1rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  max-width: 40rem;
+}
+
+.bulk-hint--success {
+  color: var(--success-text);
+  font-weight: 600;
+}
+
+/* ETL Generation Dashboard look: two large upload cards side by side. */
+.dash-upload-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: clamp(0.85rem, 2vw, 1.25rem);
+}
+.dash-upload-grid + .optional-toggle,
+.dash-upload-grid + app-document-upload-panel {
+  margin-top: 1rem;
+}

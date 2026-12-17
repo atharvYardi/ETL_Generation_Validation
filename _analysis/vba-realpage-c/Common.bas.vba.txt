@@ -1,0 +1,290 @@
+Attribute VB_Name = "Common"
+Sub SelectFolderPathC8_K8()
+    Dim folderPath As String
+    Dim ws As Worksheet
+    Dim targetRange As Range
+    ' Active sheet
+    Set ws = ActiveSheet
+    ' Merged range C8:K8
+    Set targetRange = ws.Range("C8:K8")
+    ' Open Folder Dialog
+    With Application.FileDialog(msoFileDialogFolderPicker)
+        .Title = "Select a Folder"
+        .AllowMultiSelect = False
+        If .Show = -1 Then
+            folderPath = .SelectedItems(1)
+            ' Paste full path
+            targetRange.Value = folderPath
+            ' Alignment: Left for merged cell
+            targetRange.HorizontalAlignment = xlLeft
+            targetRange.VerticalAlignment = xlCenter
+            ' Enable text wrap
+            targetRange.WrapText = True
+            ' Adjust row height
+            targetRange.Rows.AutoFit
+            ' Borders remain intact
+        End If
+        ' Do nothing if user cancels
+    End With
+End Sub
+Sub SelectFolderPathC13_K13()
+    Dim folderPath As String
+    Dim ws As Worksheet
+    Dim targetRange As Range
+    ' Active sheet
+    Set ws = ActiveSheet
+    ' Merged range C13:K13
+    Set targetRange = ws.Range("C13:K13")
+    ' Open Folder Dialog
+    With Application.FileDialog(msoFileDialogFolderPicker)
+        .Title = "Select a Folder"
+        .AllowMultiSelect = False
+        If .Show = -1 Then
+            folderPath = .SelectedItems(1)
+            ' Paste full path
+            targetRange.Value = folderPath
+            ' Alignment: Left for merged cell
+            targetRange.HorizontalAlignment = xlLeft
+            targetRange.VerticalAlignment = xlCenter
+            ' Enable text wrap
+            targetRange.WrapText = True
+            ' Adjust row height
+            targetRange.Rows.AutoFit
+            ' Borders remain intact
+        End If
+        ' Do nothing if user cancels
+    End With
+End Sub
+Sub SelectFilePathC8_K8()
+    Dim filePath As String
+    Dim ws As Worksheet
+    Dim targetRange As Range
+    ' Active sheet
+    Set ws = ActiveSheet
+    ' Merged range C8:K8
+    Set targetRange = ws.Range("C8:K8")
+    ' Open File Dialog
+    With Application.FileDialog(msoFileDialogFilePicker)
+        .Title = "Select a File"
+        .AllowMultiSelect = False
+        .Filters.Clear
+        .Filters.Add "Excel Files", "*.csv; *.xls; *.xlsx; *.xlsm"
+        If .Show = -1 Then
+            filePath = .SelectedItems(1)
+            ' Paste full path
+            targetRange.Value = filePath
+            ' Alignment: Left for merged cell
+            targetRange.HorizontalAlignment = xlLeft
+            targetRange.VerticalAlignment = xlCenter
+            ' Enable text wrap
+            targetRange.WrapText = True
+            ' Adjust row height
+            targetRange.Rows.AutoFit
+            ' Borders remain intact
+        End If
+        ' Do nothing if user cancels
+    End With
+End Sub
+Sub SelectFilePathC13_K13()
+    Dim filePath As String
+    Dim ws As Worksheet
+    Dim targetRange As Range
+    ' Active sheet
+    Set ws = ActiveSheet
+    ' Merged range C13:K13
+    Set targetRange = ws.Range("C13:K13")
+    ' Open File Dialog
+    With Application.FileDialog(msoFileDialogFilePicker)
+        .Title = "Select a File"
+        .AllowMultiSelect = False
+        .Filters.Clear
+        .Filters.Add "Excel Files", "*.csv; *.xls; *.xlsx; *.xlsm"
+        If .Show = -1 Then
+            filePath = .SelectedItems(1)
+            ' Paste full path
+            targetRange.Value = filePath
+            ' Alignment: Left for merged cell
+            targetRange.HorizontalAlignment = xlLeft
+            targetRange.VerticalAlignment = xlCenter
+            ' Enable text wrap
+            targetRange.WrapText = True
+            ' Adjust row height
+            targetRange.Rows.AutoFit
+        End If
+    End With
+End Sub
+Sub SelectFilePathC16_K16()
+    Dim filePath As String
+    Dim ws As Worksheet
+    Dim targetRange As Range
+    ' Active sheet
+    Set ws = ActiveSheet
+    ' Merged range C16:K16
+    Set targetRange = ws.Range("C16:K16")
+    ' Open File Dialog
+    With Application.FileDialog(msoFileDialogFilePicker)
+        .Title = "Select a File"
+        .AllowMultiSelect = False
+        .Filters.Clear
+        .Filters.Add "Excel Files", "*.csv; *.xls; *.xlsx; *.xlsm"
+        If .Show = -1 Then
+            filePath = .SelectedItems(1)
+            ' Paste full path
+            targetRange.Value = filePath
+            ' Alignment: Left for merged cell
+            targetRange.HorizontalAlignment = xlLeft
+            targetRange.VerticalAlignment = xlCenter
+            ' Enable text wrap
+            targetRange.WrapText = True
+            ' Adjust row height
+            targetRange.Rows.AutoFit
+            ' Borders remain intact
+        End If
+        ' Do nothing if user cancels
+    End With
+End Sub
+Sub SelectFilePathC18_K18()
+    Dim filePath As String
+    Dim ws As Worksheet
+    Dim targetRange As Range
+    ' Active sheet
+    Set ws = ActiveSheet
+    ' Merged range C18:K18
+    Set targetRange = ws.Range("C18:K18")
+    ' Open File Dialog
+    With Application.FileDialog(msoFileDialogFilePicker)
+        .Title = "Select a File"
+        .AllowMultiSelect = False
+        .Filters.Clear
+        .Filters.Add "Excel Files", "*.csv; *.xls; *.xlsx; *.xlsm"
+        If .Show = -1 Then
+            filePath = .SelectedItems(1)
+            ' Paste full path
+            targetRange.Value = filePath
+            ' Alignment: Left for merged cell
+            targetRange.HorizontalAlignment = xlLeft
+            targetRange.VerticalAlignment = xlCenter
+            ' Enable text wrap
+            targetRange.WrapText = True
+            ' Adjust row height
+            targetRange.Rows.AutoFit
+        End If
+    End With
+End Sub
+Sub SelectFileForC4()
+    Dim filePath As String
+    With Application.FileDialog(msoFileDialogFilePicker)
+        .Title = "Select Source File for C4"
+        .AllowMultiSelect = False
+        If .Show = -1 Then
+            filePath = .SelectedItems(1)
+            Range("C4").Value = filePath
+        End If
+    End With
+End Sub
+Function CleanTrim(ByVal txt As String) As String
+    ' Remove non-breaking spaces
+    txt = Replace(txt, Chr(160), "")
+    ' Remove line breaks and carriage returns
+    txt = Replace(txt, Chr(10), "")
+    txt = Replace(txt, Chr(13), "")
+    ' Trim leading/trailing spaces
+    txt = Trim(txt)
+    ' Return cleaned string
+    CleanTrim = txt
+End Function
+' Helper: Find row number by header name, optional search rows (default 1 to 20)
+Function FindHeaderRow(ws As Worksheet, ByVal headerName As String, Optional headerRowStart As Long = 1, Optional headerRowEnd As Long = 20) As Long
+    Dim r As Long
+    Dim c As Long
+    Dim cellText As String
+    Dim lastCol As Long, maxLastCol As Long
+    maxLastCol = 1
+    ' Find max last column across the search rows
+    For r = headerRowStart To headerRowEnd
+        lastCol = ws.Cells(r, ws.Columns.Count).End(xlToLeft).Column
+        If lastCol > maxLastCol Then maxLastCol = lastCol
+    Next r
+    ' Scan all rows and columns for the header
+    For r = headerRowStart To headerRowEnd
+        For c = 1 To maxLastCol
+            If Not IsError(ws.Cells(r, c).Value) Then
+                cellText = CleanTrim(Replace(Replace(ws.Cells(r, c).Value, vbCr, ""), vbLf, ""))
+                If StrComp(cellText, headerName, vbTextCompare) = 0 Then
+                    FindHeaderRow = r
+                    Exit Function
+                End If
+            End If
+        Next c
+    Next r
+    FindHeaderRow = 0
+End Function
+' Helper: Find first matching header row by checking multiple header names
+Function FindHeaderRowDynamic(ws As Worksheet, headerNames As Variant, Optional headerRowStart As Long = 1, Optional headerRowEnd As Long = 20) As Long
+    Dim name As Variant
+    Dim rowNum As Long
+    For Each name In headerNames
+        rowNum = FindHeaderRow(ws, name, headerRowStart, headerRowEnd)
+        If rowNum <> 0 Then
+            FindHeaderRowDynamic = rowNum
+            Exit Function
+        End If
+    Next name
+    FindHeaderRowDynamic = 0
+End Function
+' Helper: Find column number by header name, optional header row (default 1)
+Function FindHeaderColumn(ws As Worksheet, ByVal headerName As String, Optional headerRowStart As Long = 1, Optional headerRowEnd As Long = 20) As Long
+    Dim r As Long
+    Dim c As Long
+    Dim cellText As String
+    Dim lastCol As Long
+    Dim maxLastCol As Long
+    maxLastCol = 1 ' Initialize
+    ' Find max last column across all rows in the search range
+    For r = headerRowStart To headerRowEnd
+        lastCol = ws.Cells(r, ws.Columns.Count).End(xlToLeft).Column
+        If lastCol > maxLastCol Then maxLastCol = lastCol
+    Next r
+    'Debug.Print "Max last column found between rows " & headerRowStart & " and " & headerRowEnd & ": " & maxLastCol
+    ' Scan all rows and columns up to maxLastCol
+    For r = headerRowStart To headerRowEnd
+        'Debug.Print "Row " & r & " maxLastCol = " & maxLastCol
+        For c = 1 To maxLastCol
+            If Not IsError(ws.Cells(r, c).Value) Then
+                cellText = Replace(Replace(ws.Cells(r, c).Value, vbCr, ""), vbLf, "")
+                cellText = CleanTrim(cellText)
+                ' Exact match, case-insensitive
+                If StrComp(cellText, headerName, vbTextCompare) = 0 Then
+                    FindHeaderColumn = c
+                    Exit Function
+                End If
+            End If
+        Next c
+    Next r
+    FindHeaderColumn = 0
+End Function
+' Helper: Find first matching header column by checking multiple header names
+Function FindHeaderColumnDynamic(ws As Worksheet, headerNames As Variant, Optional headerRowStart As Long = 1, Optional headerRowEnd As Long = 20) As Long
+    Dim name As Variant
+    Dim colNum As Long
+    For Each name In headerNames
+        colNum = FindHeaderColumn(ws, name, headerRowStart, headerRowEnd)
+        If colNum <> 0 Then
+            FindHeaderColumnDynamic = colNum
+            Exit Function
+        End If
+    Next name
+    FindHeaderColumnDynamic = 0
+End Function
+' Return only letters (A-Z, a-z) and digits (0-9); no spaces, dashes, or special characters
+Public Function StripToAlphanumeric(ByVal s As String) As String
+    Dim i As Long, c As String
+    StripToAlphanumeric = ""
+    s = Trim(CStr(s))
+    For i = 1 To Len(s)
+        c = Mid(s, i, 1)
+        If (c >= "0" And c <= "9") Or (c >= "A" And c <= "Z") Or (c >= "a" And c <= "z") Then
+            StripToAlphanumeric = StripToAlphanumeric & c
+        End If
+    Next i
+End Function

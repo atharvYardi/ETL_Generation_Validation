@@ -1,0 +1,78 @@
+<nav class="module-sidebar" aria-label="Validation modules">
+  <header class="module-sidebar-head">
+    <h2 class="module-sidebar-title">Modules</h2>
+    @if (unlocked()) {
+      <span class="module-sidebar-summary" [title]="summaryTitle()">{{ summary() }}</span>
+    }
+  </header>
+
+  @if (unlocked()) {
+    <p class="module-sidebar-hint">Open a module to upload files, validate, and review its results.</p>
+  } @else {
+    <p class="module-sidebar-lock" role="note">
+      <app-icon class="module-sidebar-lock-icon" name="lock" [size]="16" />
+      <span>
+        Load the Compliance Workbook (Property Matrix is optional) in
+        <a routerLink="/validation/data-setup">Data setup</a> to unlock the modules.
+      </span>
+    </p>
+  }
+
+  @for (group of groups(); track group.id) {
+    <section class="module-sidebar-group" [attr.aria-label]="group.label">
+      <button
+        type="button"
+        class="module-sidebar-group-toggle"
+        [attr.aria-expanded]="isOpen(group.id)"
+        [attr.aria-controls]="'mod-group-' + group.id"
+        [title]="isOpen(group.id) ? 'Hide ' + group.label : 'Show ' + group.label"
+        (click)="toggle(group.id)"
+      >
+        <app-icon class="module-sidebar-group-icon" [name]="groupIcon(group.id)" [size]="17" />
+        <span class="module-sidebar-group-text">{{ group.label }}</span>
+        <span class="module-sidebar-chevron" [class.open]="isOpen(group.id)" aria-hidden="true"></span>
+      </button>
+      <ul class="module-sidebar-list" [id]="'mod-group-' + group.id" [class.module-sidebar-list--closed]="!isOpen(group.id)">
+        @for (m of group.modules; track m.id) {
+          <li>
+            <a
+              class="module-link"
+              [routerLink]="unlocked() ? linkFor(m.id) : null"
+              [class.module-link--active]="unlocked() && activeModuleId() === m.id"
+              [class.module-link--locked]="!unlocked()"
+              [attr.aria-current]="unlocked() && activeModuleId() === m.id ? 'page' : null"
+              [attr.aria-disabled]="unlocked() ? null : 'true'"
+              [attr.tabindex]="unlocked() ? null : -1"
+              [title]="unlocked() ? titleOf(m.id) : 'Unlocks after Data setup'"
+            >
+              <app-icon class="module-link-icon" [name]="iconFor(m.id)" [size]="17" />
+              <span class="module-link-name">{{ m.label }}</span>
+              @if (unlocked()) {
+                <span class="module-link-dot" [attr.data-state]="stateOf(m.id)" aria-hidden="true"></span>
+                <span class="visually-hidden">— {{ stateLabel(m.id) }}</span>
+              } @else {
+                <span class="visually-hidden">— locked until Data setup is complete</span>
+              }
+            </a>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+
+  @if (unlocked()) {
+    <div class="module-sidebar-legend" role="group" aria-label="Status key">
+      <p class="module-sidebar-legend-title">Status key</p>
+      <ul class="legend-col" aria-label="Before validation">
+        <li><span class="module-link-dot" data-state="none" aria-hidden="true"></span> Not started</li>
+        <li><span class="module-link-dot" data-state="partial" aria-hidden="true"></span> Files in progress</li>
+        <li><span class="module-link-dot" data-state="ready" aria-hidden="true"></span> Ready to validate</li>
+      </ul>
+      <ul class="legend-col" aria-label="After validation">
+        <li><span class="module-link-dot" data-state="pass" aria-hidden="true"></span> Passed</li>
+        <li><span class="module-link-dot" data-state="warning" aria-hidden="true"></span> Warnings</li>
+        <li><span class="module-link-dot" data-state="error" aria-hidden="true"></span> Errors</li>
+      </ul>
+    </div>
+  }
+</nav>

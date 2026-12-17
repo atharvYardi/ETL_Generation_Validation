@@ -1,0 +1,86 @@
+.card-title {
+  margin: 0;
+  font-size: var(--font-size-section);
+  font-weight: var(--font-weight-bold);
+  color: var(--body-color);
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+}
+.profile {
+  min-width: min(100%, 240px);
+  max-width: 320px;
+}
+.name {
+  max-width: 280px;
+}
+.spacer {
+  flex: 1;
+}
+.hint {
+  font-size: var(--font-size-body);
+  margin: 0.5rem 0 0.75rem;
+  &:last-child {
+    margin-bottom: 0;
+  }
+}
+.table-scroll + .hint {
+  margin-top: 0.75rem;
+}
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+.table-scroll {
+  max-height: 420px;
+}
+.simple-table.layout-matrix th:nth-child(1),
+.simple-table.layout-matrix td:nth-child(1) {
+  width: 12rem;
+}
+.simple-table.layout-matrix th:nth-child(2),
+.simple-table.layout-matrix td:nth-child(2) {
+  width: 36%;
+}
+.simple-table.layout-matrix th:nth-child(3),
+.simple-table.layout-matrix td:nth-child(3) {
+  width: auto;
+}
+.simple-table.programs th:nth-child(2),
+.simple-table.rules th:nth-child(3) {
+  width: 14rem;
+}
+.simple-table.programs th:last-child,
+.simple-table.rules th:last-child {
+  width: 6.25rem;
+}
+.simple-table select.type {
+  width: 100%;
+  min-width: 0;
+}
+.field {
+  font-weight: 700;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.empty {
+  text-align: center;
+  padding: 1rem;
+}
+.chip-rule {
+  display: inline-block;
+  margin: 0.15rem 0.35rem 0 0;
+  padding: 0 0.4rem;
+  border-radius: 4px;
+  background: var(--surface-muted);
+  font-weight: 600;
+  white-space: nowrap;
+}

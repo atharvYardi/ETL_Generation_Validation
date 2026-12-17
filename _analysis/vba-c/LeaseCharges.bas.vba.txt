@@ -1,0 +1,351 @@
+Attribute VB_Name = "LeaseCharges"
+Sub Generate_ETL_ResLeaseCharges_Sheet()
+    On Error GoTo ErrHandler
+    Dim wbThis As Workbook
+    Dim wbRentRoll As Workbook, wbSSN As Workbook
+    Dim wsLease As Worksheet, wsRentRoll As Worksheet, wsPivot As Worksheet, wsETL As Worksheet
+    Dim filePathRentRoll As String, filePathSSN As String
+    Dim propertyCode As String, goLiveDate As Variant
+    Dim hasRentRoll As Boolean, hasSSN As Boolean
+    Dim arrTenantHeaders As Variant, arrUnitHeaders As Variant
+    Dim colTenantRR As Long, colUnitRR As Long
+    Dim headerRowPivot As Long: headerRowPivot = 3
+    Dim typeResCol As Long, firstNameCol As Long, lastNameCol As Long
+    Dim dictSSN As Object
+    Dim lastRowRR As Long, lastRowPivot As Long, destRow As Long
+    Dim i As Long
+    Dim tenantName As String, unitCode As String
+    Dim tenantLast As String, tenantFirst As String
+    Dim keyName As String, commaPos As Long
+    Dim cleanedFirst As String
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Set wbThis = ThisWorkbook
+    Set wsLease = wbThis.Sheets("Lease Charges")
+    Set wsETL = wbThis.Sheets("ETL_ResLeaseCharges")
+    '=== Get Inputs ===
+    filePathRentRoll = Trim(wsLease.Range("C8").Value)
+    filePathSSN = Trim(wsLease.Range("C16").Value)
+    propertyCode = Trim(wsLease.Range("C11").Value)
+    goLiveDate = wsLease.Range("C13").Value
+    Dim firstDayOfMonth As Date
+    If IsDate(goLiveDate) Then
+        firstDayOfMonth = DateSerial(Year(goLiveDate), Month(goLiveDate), 1)
+    Else
+        MsgBox "Go Live Date is not valid.", vbExclamation
+        GoTo CleanExit
+    End If
+    If propertyCode = "" Then
+    MsgBox "Property Code is missing. Please enter a valid Property Code.", vbExclamation
+    GoTo CleanExit
+    End If
+    ' Validate Rent Roll file path
+    If filePathRentRoll = "" Or Dir(filePathRentRoll) = "" Then
+        MsgBox "Invalid or missing Rent Roll file path.", vbExclamation
+        GoTo CleanExit
+    End If
+    hasRentRoll = True
+    ' Check SSN file path (optional)
+    If filePathSSN = "" Or Dir(filePathSSN) = "" Then
+        hasSSN = False
+    Else
+        hasSSN = True
+    End If
+    '=== Open Rent Roll workbook ===
+    Set wbRentRoll = Workbooks.Open(filePathRentRoll)
+    Set wsRentRoll = wbRentRoll.Sheets(1)
+    '=== Try to open SSN workbook (optional) ===
+    If hasSSN Then
+        On Error Resume Next
+        Set wbSSN = Workbooks.Open(filePathSSN)
+        Set wsPivot = wbSSN.Sheets("Pivot")
+        On Error GoTo 0
+        If wbSSN Is Nothing Or wsPivot Is Nothing Then
+            MsgBox "SSN Extract file or 'Pivot' sheet not found. Proceeding without SSN comparison.", vbInformation
+            hasSSN = False
+        End If
+    End If
+    '=== Find Required Columns ===
+    arrTenantHeaders = Array("Name", "Tenant", "Tenant Name", "Resident", "Resident Name", "Person Name")
+    arrUnitHeaders = Array("Unit", "Unit Code", "Unit Number", "Apt Nbr", "AptNbr")
+    colTenantRR = FindHeaderColumnDynamic(wsRentRoll, arrTenantHeaders)
+    colUnitRR = FindHeaderColumnDynamic(wsRentRoll, arrUnitHeaders)
+    If colTenantRR = 0 Or colUnitRR = 0 Then
+        MsgBox "Unable to locate Tenant or Unit column in Rent Roll.", vbCritical
+        GoTo CleanExit
+    End If
+    Dim headerRowRR As Long
+    headerRowRR = FindHeaderRowDynamic(wsRentRoll, arrUnitHeaders) ' find the row containing the Unit column
+    If headerRowRR = 0 Then
+        MsgBox "Unit column header not found in Rent Roll.", vbCritical
+        GoTo CleanExit
+    End If
+    '=== Build SSN Dictionary (only if hasSSN = True) ===
+    If hasSSN Then
+        typeResCol = Common.FindHeaderColumn(wsPivot, "Type of Resident", headerRowPivot)
+        firstNameCol = Common.FindHeaderColumn(wsPivot, "First Name", headerRowPivot)
+        lastNameCol = Common.FindHeaderColumn(wsPivot, "Last Name", headerRowPivot)
+        If typeResCol = 0 Or firstNameCol = 0 Or lastNameCol = 0 Then
+            MsgBox "Required columns missing in SSN Pivot sheet. Skipping SSN comparison.", vbInformation
+            hasSSN = False
+        Else
+            Set dictSSN = CreateObject("Scripting.Dictionary")
+            lastRowPivot = wsPivot.Cells(wsPivot.Rows.Count, lastNameCol).End(xlUp).Row
+            For i = headerRowPivot + 1 To lastRowPivot
+                If Trim(wsPivot.Cells(i, typeResCol).Value) = "Head of household" Then
+                    Dim fName As String, lName As String
+                    fName = LCase(Trim(wsPivot.Cells(i, firstNameCol).Value))
+                    lName = LCase(Trim(wsPivot.Cells(i, lastNameCol).Value))
+                    If fName <> "" And lName <> "" Then
+                        keyName = lName & "|" & fName
+                        If Not dictSSN.Exists(keyName) Then dictSSN.Add keyName, True
+                    End If
+                End If
+            Next i
+        End If
+    End If
+    '=== Prepare ETL Sheet ===
+    wsETL.Visible = xlSheetVisible
+    wsETL.Rows("3:" & wsETL.Rows.Count).ClearContents
+    wsETL.Rows("3:" & wsETL.Rows.Count).Interior.ColorIndex = xlNone
+    Dim colExtRef As Long
+    colExtRef = Common.FindHeaderColumn(wsETL, "Ext_Ref_Tenant_Id", 2)
+    Dim colchgcode As Long
+    colchgcode = Common.FindHeaderColumn(wsETL, "Charge_Code", 2)
+    Dim colAmt As Long
+    colAmt = Common.FindHeaderColumn(wsETL, "Amount", 2)
+    Dim colIsHold As Long
+    colIsHold = Common.FindHeaderColumn(wsETL, "Is_Hold", 2)
+    Dim colFromDate As Long
+    colFromDate = Common.FindHeaderColumn(wsETL, "From_Date", 2)
+    Dim colPropCode As Long
+    colPropCode = Common.FindHeaderColumn(wsETL, "Property_Code", 2)
+    '=== Prepare lease charge mapping from O9:O13 / Q9:Q13 / S9:S13 ===
+Dim leaseCols As Collection
+Set leaseCols = New Collection
+Dim r As Long, colName As String, chargeCode As String, colRR As Long
+Dim isSubsidy As Boolean, apply59 As Boolean
+For r = 9 To 13
+    colName = Trim(wsLease.Cells(r, "O").Value)
+    chargeCode = Trim(wsLease.Cells(r, "Q").Value)
+    isSubsidy = (LCase(Trim(wsLease.Cells(r, "S").Value)) = "yes") ' Column S
+    apply59 = (LCase(Trim(wsLease.Cells(r, "T").Value)) = "yes")  ' <? NEW
+    If colName <> "" And chargeCode <> "" Then
+        colRR = Common.FindHeaderColumn(wsRentRoll, colName, headerRowRR)
+        If colRR > 0 Then
+            ' Store column index, charge code, and subsidy flag
+            leaseCols.Add Array(colRR, chargeCode, isSubsidy, apply59)
+        End If
+    End If
+Next r
+'=== Loop through Rent Roll and populate ETL with multiple charges ===
+destRow = 3
+lastRowRR = wsRentRoll.Cells(wsRentRoll.Rows.Count, colTenantRR).End(xlUp).Row
+For i = headerRowRR + 1 To lastRowRR
+    tenantName = Trim(wsRentRoll.Cells(i, colTenantRR).Value)
+    unitCode = CleanUnitCode(Trim(wsRentRoll.Cells(i, colUnitRR).Value))
+    'Debug.Print tenantName
+    '=== Skip repeated header rows automatically ===
+    If IsHeaderValue(tenantName, arrTenantHeaders) _
+       Or IsHeaderValue(unitCode, arrUnitHeaders) Then
+        GoTo NextRRRow
+    End If
+    'Debug.Print tenantName
+    If tenantName <> "" And unitCode <> "" And InStr(1, tenantName, "vacant", vbTextCompare) = 0 Then
+        ' Parse tenant name
+        commaPos = InStr(tenantName, ",")
+        If commaPos > 0 Then
+            tenantLast = Trim(Left(tenantName, commaPos - 1))
+            tenantFirst = Trim(Mid(tenantName, commaPos + 1))
+        Else
+            tenantLast = tenantName
+            tenantFirst = ""
+        End If
+        'Debug.Print tenantLast
+        'Debug.Print tenantFirst
+        ' Remove middle initial
+        cleanedFirst = tenantFirst
+        Dim parts() As String
+        parts = Split(cleanedFirst, " ")
+        If UBound(parts) > 0 Then
+            Dim lastPart As String
+            lastPart = parts(UBound(parts))
+            If Len(lastPart) = 1 Or lastPart Like "[A-Za-z]." Then
+                ReDim Preserve parts(0 To UBound(parts) - 1)
+                cleanedFirst = Trim(Join(parts, " "))
+            End If
+        End If
+        keyName = tenantLast & "|" & cleanedFirst
+         If hasSSN Then
+    For Each ch In leaseCols
+        amt = wsRentRoll.Cells(i, ch(0)).Value
+        If amt <> "" And amt <> 0 Then
+            If dictSSN.Exists(LCase(keyName)) Then
+                ' Tenant IS in SSN file ? include only if Column T = Yes
+                If ch(3) = False Then GoTo NextCharge
+            End If
+            ' Otherwise (not in SSN or T=Yes) include charge; Ext_Ref = letters and numbers only
+            wsETL.Cells(destRow, colExtRef).Value = Common.AlphanumericOnly(unitCode & tenantLast & cleanedFirst)
+            wsETL.Cells(destRow, colchgcode).Value = ch(1)
+            wsETL.Cells(destRow, colAmt).Value = amt
+            If colIsHold > 0 And ch(2) = True Then
+                wsETL.Cells(destRow, colIsHold).Value = -1
+            End If
+            wsETL.Cells(destRow, colFromDate).Value = firstDayOfMonth
+            wsETL.Cells(destRow, colPropCode).Value = propertyCode
+            destRow = destRow + 1
+        End If
+NextCharge:
+    Next ch
+Else
+    ' No SSN file, include all tenants
+    For Each ch In leaseCols
+        amt = wsRentRoll.Cells(i, ch(0)).Value
+        If amt <> "" And amt <> 0 Then
+            wsETL.Cells(destRow, colExtRef).Value = Common.AlphanumericOnly(unitCode & tenantLast & cleanedFirst)
+            wsETL.Cells(destRow, colchgcode).Value = ch(1) ' Charge_Code
+            wsETL.Cells(destRow, colAmt).Value = amt ' Amount
+            If colIsHold > 0 And ch(2) = True Then
+                wsETL.Cells(destRow, colIsHold).Value = -1
+            End If
+            wsETL.Cells(destRow, colFromDate).Value = firstDayOfMonth
+            wsETL.Cells(destRow, colPropCode).Value = propertyCode
+            destRow = destRow + 1
+        End If
+    Next ch
+End If
+    End If
+NextRRRow:
+Next i
+wsETL.Columns.AutoFit
+MsgBox "ETL_ResLeaseCharges populated successfully.", vbInformation
+'ETL_ResLeaseCharges
+CleanExit:
+    ' Close external files without saving
+    On Error Resume Next
+    If Not wbRentRoll Is Nothing Then wbRentRoll.Close False
+    If hasSSN And Not wbSSN Is Nothing Then wbSSN.Close False
+    On Error GoTo 0
+    Application.DisplayAlerts = True
+    Application.ScreenUpdating = True
+    Exit Sub
+ErrHandler:
+    MsgBox "Error: " & Err.Description, vbCritical
+    Resume CleanExit
+End Sub
+Function IsHeaderValue(val As String, headers As Variant) As Boolean
+    Dim h As Variant
+    For Each h In headers
+        If LCase(Trim(val)) = LCase(h) Then
+            IsHeaderValue = True
+            Exit Function
+        End If
+    Next h
+End Function
+' Helper: Clean Unit Code (trim spaces, uppercase, remove trailing spaces)
+Function CleanUnitCode(ByVal uCode As String) As String
+    Dim regEx As Object
+    ' Replace multiple spaces with single dash
+    Set regEx = CreateObject("VBScript.RegExp")
+    regEx.Pattern = "\s+"
+    regEx.Global = True
+    uCode = regEx.Replace(uCode, "-")
+    ' Remove all special characters except letters, numbers, and dash
+    regEx.Pattern = "[^A-Za-z0-9\-]"
+    uCode = regEx.Replace(uCode, "")
+    ' Remove duplicate dashes
+    regEx.Pattern = "-+"
+    uCode = regEx.Replace(uCode, "-")
+    ' Remove leading or trailing dashes
+    Do While Left(uCode, 1) = "-"
+        uCode = Mid(uCode, 2)
+    Loop
+    Do While Right(uCode, 1) = "-"
+        uCode = Left(uCode, Len(uCode) - 1)
+    Loop
+    CleanUnitCode = uCode
+End Function
+Sub Generate_ETL_ResLeaseCharges_CSV_Direct()
+    On Error GoTo ErrHandler
+    Dim wbThis As Workbook
+    Dim wsMain As Worksheet
+    Dim wsComm As Worksheet
+    Dim folderPath As String
+    Dim xlsxFullPath As String
+    Dim propertyCode As String
+    Dim lastRow As Long
+    Dim lastSlashPos As Long
+    Dim wasHidden As Boolean
+    Dim lastCell As Range
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Set wbThis = ThisWorkbook
+    Set wsMain = wbThis.Sheets("Lease Charges")
+    '--- Get folder path directly (no validation) ---
+    propertyCode = Trim(wsMain.Range("C11").Value)
+    folderPath = Trim(wsMain.Range("C8").Value)
+    lastSlashPos = InStrRev(folderPath, "\")
+    If lastSlashPos > 0 Then folderPath = Left(folderPath, lastSlashPos)
+    If Right(folderPath, 1) <> "\" Then folderPath = folderPath & "\"
+    '--- Reference ETL_CommUnits sheet ---
+    On Error Resume Next
+    Set wsComm = wbThis.Sheets("ETL_ResLeaseCharges")
+    On Error GoTo 0
+    If wsComm Is Nothing Then
+        MsgBox "ETL_ResLeaseCharges sheet not found.", vbCritical
+        GoTo CleanExit
+    End If
+    '--- Remember if the sheet was hidden ---
+    wasHidden = (wsComm.Visible <> xlSheetVisible)
+    wsComm.Visible = xlSheetVisible
+    '--- Check if there is any data ---
+    Set lastCell = wsComm.Cells.Find("*", SearchOrder:=xlByRows, SearchDirection:=xlPrevious)
+    If lastCell Is Nothing Or lastCell.Row < 3 Then
+        MsgBox "No data to export for ETL Object ResLeaseCharges.", vbExclamation
+        GoTo RestoreVisibility
+    End If
+    lastRow = lastCell.Row
+    '--- Create temporary workbook for Excel ---
+    Dim wbTemp As Workbook, wsTemp As Worksheet
+    Set wbTemp = Workbooks.Add
+    Set wsTemp = wbTemp.Sheets(1)
+    '--- Copy title (row 1) and headers (row 2) ---
+    wsComm.Rows("1:2").Copy wsTemp.Rows(1)
+    '--- Copy data from row 3 onwards ---
+    wsComm.Rows("3:" & lastRow).Copy wsTemp.Rows(3)
+    '--- Construct Excel path ---
+    xlsxFullPath = folderPath & "ETL_ResLeaseCharges_" & propertyCode & ".xlsx"
+    '--- Delete existing Excel if exists ---
+    If Dir(xlsxFullPath) <> "" Then Kill xlsxFullPath
+    '--- Save new Excel ---
+    wbTemp.SaveAs fileName:=xlsxFullPath, FileFormat:=xlOpenXMLWorkbook, CreateBackup:=False
+    wbTemp.Close SaveChanges:=False
+    MsgBox "ETL_ResLeaseCharges Excel file generated successfully:" & vbCrLf & xlsxFullPath, vbInformation
+RestoreVisibility:
+    If wasHidden Then wsComm.Visible = xlSheetVeryHidden
+CleanExit:
+    Application.DisplayAlerts = True
+    Application.ScreenUpdating = True
+    Exit Sub
+ErrHandler:
+    MsgBox "Error: " & Err.Description, vbCritical
+    Resume RestoreVisibility
+End Sub
+Sub ClearFilterDataLC()
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets("Lease Charges")  ' <-- specify your sheet
+    ' Clear contents from specified merged cells
+    ws.Range("C8:K8").ClearContents
+    ws.Range("C11:D11").ClearContents
+    ws.Range("C13:D13").ClearContents
+    ws.Range("C16:K16").ClearContents
+End Sub
+Sub Clear_ETL_ResLeaseCharges()
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets("ETL_ResLeaseCharges")  ' Specify the sheet
+    ' Clear all data from row 3 downward
+    ws.Rows("3:" & ws.Rows.Count).ClearContents
+    ' Hide the sheet
+    ws.Visible = xlSheetHidden
+    MsgBox "ETL template cleared successfully.", vbInformation
+End Sub

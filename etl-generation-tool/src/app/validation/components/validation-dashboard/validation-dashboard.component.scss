@@ -1,0 +1,13 @@
+/* Page area of the Validation Tool inside the ETL Generation and Validation Tool: no bar of its own, the pages start right under the shared header. */
+:host {
+  display: block;
+  min-width: 0;
+}
+.vt-page {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.vt-content {
+  min-width: 0;
+}

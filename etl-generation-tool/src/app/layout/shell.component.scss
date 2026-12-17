@@ -1,0 +1,931 @@
+/* The window never scrolls: header on top, navigation on the left, and the page area fills what is left of the screen. */
+.cm-shell {
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--page-bg);
+
+  /* Header dropdowns must paint over the page (Compliance Manager menus). */
+  .cm-top-nav {
+    overflow: visible;
+  }
+}
+
+/* Compliance Manager .bg-header: gradient-x-three-colors($header-bg, $header-bg-center #00bcfe, 65%, $header-bg) */
+.cm-top-nav {
+  background-color: var(--header-bg);
+  background-image: linear-gradient(to right, var(--header-bg), var(--header-bg-center) 65%, var(--header-bg));
+  color: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  position: sticky;
+  top: 0;
+  z-index: 1000; /* CM sticky layer */
+  overflow: visible;
+}
+.cm-top-nav-inner {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0 1.5rem 0 0;
+  min-height: 65px; /* CM sticky offset: table headers stick at top:65px */
+  overflow: visible;
+}
+/* The brand side gives way first (it shrinks and clips its text); the tools on the right keep their size, so the two never overlap. */
+.cm-brand-block {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  padding-left: 1.5rem;
+  align-self: center;
+}
+/* Only the "V" mark of the Yardi Voyager logo stays; the wordmark is replaced by the title. */
+.cm-v-mark {
+  display: block;
+  height: 34px;
+  width: auto;
+  flex: 0 0 auto;
+}
+/* The title carries the look of the Yardi Voyager wordmark: large, light, clean sans-serif. */
+.cm-brand {
+  font-family: 'Segoe UI Light', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  font-weight: 300;
+  font-size: 1.65rem;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+/* Compliance Manager horizontal menus (Accounting, Maintenance, …) */
+.cm-primary-nav {
+  display: flex;
+  align-items: stretch;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-left: 0.5rem;
+  align-self: stretch;
+  overflow: visible;
+  font-family: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  font-weight: 400;
+  line-height: 1.42857143;
+  -webkit-font-smoothing: antialiased;
+}
+
+.cm-nav-item {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  overflow: visible;
+}
+
+.cm-nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 1rem;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-size: 1rem; /* header "Tool" label — larger than dropdown items */
+  font-weight: 400;
+  letter-spacing: normal;
+  white-space: nowrap;
+  cursor: pointer;
+  min-height: 65px;
+  align-self: stretch;
+  transition: background 0.12s ease;
+
+  &:hover {
+    background: rgba(0, 0, 0, 0.12);
+  }
+  &:focus-visible {
+    outline: 0;
+    box-shadow: inset 0 0 0 2px #fff;
+  }
+}
+
+/* Compliance Manager: Maintenance stays on the blue bar; only the menu below is white */
+.cm-nav-dropdown--open > .cm-nav-link {
+  background: rgba(0, 0, 0, 0.14);
+  color: #fff;
+}
+
+.cm-nav-caret {
+  display: inline-block;
+  margin-left: 0.2rem;
+  vertical-align: middle;
+  border-top: 0.35em solid;
+  border-right: 0.35em solid transparent;
+  border-bottom: 0;
+  border-left: 0.35em solid transparent;
+}
+
+/* Angular Cafe / CM .dropdown-menu under header nav */
+.cm-nav-panel {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 1002;
+  min-width: 220px;
+  width: max-content;
+  margin: 0;
+  padding: 0.25rem 0;
+  list-style: none;
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-top: none;
+  border-radius: 0 0 2px 2px;
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.12), 0 4px 16px rgba(0, 0, 0, 0.24);
+  font-family: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.42857143;
+  color: #333;
+}
+
+.cm-nav-panel-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: inherit;
+}
+
+.cm-nav-panel-item {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: 100%;
+  padding: 8px 20px;
+  border: 0;
+  background: transparent;
+  color: #333;
+  font: inherit;
+  font-size: inherit;
+  font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:hover,
+  &:focus-visible {
+    outline: 0;
+    background: #f5f5f5;
+    color: #212121;
+  }
+}
+
+.cm-nav-panel-item--on {
+  font-weight: 600;
+  color: #212121;
+}
+
+.cm-nav-panel-check {
+  display: inline-flex;
+  width: 1rem;
+  justify-content: center;
+  color: var(--primary);
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.cm-nav-panel-row {
+  position: relative;
+  padding: 0;
+
+  & + & {
+    border-top: 1px solid #f0f0f0;
+  }
+
+  &:hover,
+  &:focus-within {
+    background: #f5f5f5;
+  }
+}
+
+.cm-nav-panel-item--parent {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  padding: 8px 20px;
+  color: #333;
+  font-size: inherit;
+  font-weight: 400;
+  cursor: default;
+  white-space: nowrap;
+}
+
+.cm-nav-panel-row--open .cm-nav-panel-item--parent,
+.cm-nav-panel-row:hover .cm-nav-panel-item--parent {
+  background: transparent;
+}
+
+.cm-nav-panel-row.cm-nav-panel-row--open .cm-nav-panel-item--parent.cm-nav-panel-item--on,
+.cm-nav-panel-row:hover .cm-nav-panel-item--parent.cm-nav-panel-item--on {
+  font-weight: 600;
+}
+
+/* CM submenu caret (small right-pointing triangle) */
+.cm-nav-flyout-caret {
+  flex: none;
+  width: 0;
+  height: 0;
+  margin-left: 0.75rem;
+  border-top: 0.28rem solid transparent;
+  border-bottom: 0.28rem solid transparent;
+  border-left: 0.32rem solid rgba(0, 0, 0, 0.55);
+}
+
+/* CM .dropdown-submenu flyout */
+.cm-nav-flyout {
+  display: none;
+  position: absolute;
+  left: 100%;
+  top: -1px;
+  z-index: 1003;
+  min-width: 180px;
+  margin: 0;
+  padding: 0.25rem 0;
+  list-style: none;
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 2px;
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.12), 0 4px 16px rgba(0, 0, 0, 0.24);
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 400;
+  line-height: 1.42857143;
+
+  li + li {
+    border-top: 1px solid #f0f0f0;
+  }
+}
+
+.cm-nav-panel-row:hover .cm-nav-flyout,
+.cm-nav-panel-row--open .cm-nav-flyout,
+.cm-nav-panel-row:focus-within .cm-nav-flyout {
+  display: block;
+}
+
+.cm-top-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex: 0 0 auto;
+  padding-right: 1.5rem;
+  align-self: center;
+}
+/* Header menu button (the Compliance Manager "Add New" button): white, dark text, caret, white menu below */
+.cm-menu {
+  position: relative;
+}
+.cm-menu-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid #fff;
+  border-radius: var(--radius-control);
+  background: #fff;
+  color: #1f2a37;
+  font: inherit;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-bold);
+  white-space: nowrap;
+  cursor: pointer;
+  &:hover {
+    background: #eef6fb;
+  }
+  &:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 0.2rem rgba(255, 255, 255, 0.7);
+  }
+}
+.cm-menu-btn-label {
+  font-weight: 400;
+}
+.cm-menu-caret {
+  width: 0;
+  height: 0;
+  margin-left: 0.15rem;
+  border-left: 0.3rem solid transparent;
+  border-right: 0.3rem solid transparent;
+  border-top: 0.3rem solid currentColor;
+}
+.cm-menu-list {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  right: 0;
+  z-index: 50;
+  min-width: 100%;
+  margin: 0;
+  padding: 0.25rem 0;
+  list-style: none;
+  background: #fff;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
+}
+.cm-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.5rem 1rem;
+  border: 0;
+  background: transparent;
+  color: var(--body-color);
+  font: inherit;
+  font-size: var(--font-size-body);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  &:hover,
+  &:focus-visible {
+    outline: 0;
+    background: #eef6fb;
+  }
+}
+.cm-menu-item--on {
+  font-weight: var(--font-weight-bold);
+}
+.cm-menu-item-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.cm-platform-pill {
+  padding: 0.25rem 0.75rem;
+  border-radius: var(--radius-control);
+  background: rgba(0, 0, 0, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-bold);
+  white-space: nowrap;
+}
+/* HOME Rent Limit header: solid white disk with a bold blue "?" */
+.cm-header-help-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  color: #0060bf;
+  cursor: pointer;
+  box-shadow: none;
+  &:hover {
+    background: #e8f1fb;
+  }
+  &:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.55);
+  }
+}
+.cm-header-help-icon {
+  font-family: 'Segoe UI', Arial, sans-serif;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1;
+  pointer-events: none;
+}
+
+/* btn btn-link btn-lg text-white (CM header icon buttons) */
+.cm-icon-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #fff;
+  text-decoration: none;
+  cursor: pointer;
+  &:hover {
+    background: rgba(255, 255, 255, 0.2);
+    color: #fff;
+  }
+  &:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 0.2rem rgba(255, 255, 255, 0.6);
+  }
+}
+.cm-badge {
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: var(--font-weight-bold);
+  line-height: 18px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--header-bg);
+}
+.cm-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #0a4a9f;
+  border: 1.5px solid rgba(255, 255, 255, 0.75);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  line-height: 1;
+}
+/* Compliance Manager breadcrumb strip under the header: small text, links in the brand blue, the open page in dark text */
+.cm-crumbs {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0.45rem 1.5rem;
+  background: #fff;
+  border-bottom: 1px solid var(--border-color);
+  font-size: var(--font-size-small);
+  line-height: 1.3;
+}
+.cm-crumb-link {
+  color: var(--primary);
+  text-decoration: none;
+  &:hover {
+    text-decoration: underline;
+  }
+  &:focus-visible {
+    outline: 0;
+    box-shadow: var(--focus-ring);
+    border-radius: 2px;
+  }
+}
+.cm-crumb-sep {
+  color: var(--text-muted);
+}
+.cm-crumb-current {
+  color: var(--body-color);
+}
+/* Tool / ETL Source change: the page area simply fades in (two names so it restarts on every change). */
+.cm-fade-a {
+  animation: cm-fade-a 0.3s ease;
+}
+.cm-fade-b {
+  animation: cm-fade-b 0.3s ease;
+}
+@keyframes cm-fade-a {
+  from {
+    opacity: 0.2;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes cm-fade-b {
+  from {
+    opacity: 0.2;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cm-fade-a,
+  .cm-fade-b {
+    animation: none;
+  }
+}
+.cm-body-layout {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+}
+.cm-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  /* Safety net only: pages that fit the screen (the ETL module pages) never scroll here. */
+  overflow: auto;
+}
+
+/* side nav: 220px wide like the Compliance Manager side navigation */
+.shell-sidebar {
+  /* Fixed width so long names (e.g. Source to Voyager Mapping) fit without clipping */
+  width: 17.75rem;
+  min-width: 17.75rem;
+  max-width: 17.75rem;
+  flex: 0 0 17.75rem;
+  flex-shrink: 0;
+  background: #fff;
+  border-right: 1px solid var(--border-color);
+  padding: 0.5rem 0 1rem;
+  align-self: stretch;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.shell-link {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.4rem 0.85rem;
+  margin: 0 0.5rem;
+  border-radius: var(--radius-control);
+  color: var(--body-color);
+  text-decoration: none;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-base);
+  width: calc(100% - 1rem);
+  /* Anchors are content-box by default; without this the padding pushes the right edge (status dots, badge) out of the sidebar. */
+  box-sizing: border-box;
+  &:hover {
+    background: var(--surface-muted);
+    color: var(--body-color);
+  }
+  &:focus-visible {
+    outline: 0;
+    box-shadow: var(--focus-ring);
+  }
+}
+.shell-link--home {
+  margin-bottom: 0.35rem;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+/* .selected-background (#e6f5fa) with the Elevate blue bar */
+.shell-link--active {
+  background: var(--highlight-bg);
+  color: var(--primary);
+  font-weight: var(--font-weight-bold);
+  box-shadow: inset 3px 0 0 var(--primary);
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+  margin-left: 0;
+  /* The blue bar is an inset shadow (takes no space), so the full left margin moves into padding and the text does not shift. */
+  padding-left: calc(0.85rem + 0.5rem);
+  width: calc(100% - 0.5rem);
+  &:hover {
+    background: var(--highlight-bg);
+    color: var(--primary);
+  }
+}
+.shell-link-label {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* outline icon in front of each module (same icons and grey / blue colouring as the Validation sidebar) */
+.shell-module-icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: color 0.12s;
+}
+.shell-link:hover .shell-module-icon,
+.shell-link--active .shell-module-icon {
+  color: var(--primary);
+}
+.shell-group-label {
+  margin: 0.8rem 1rem 0.2rem 1.25rem;
+  font-size: 0.65rem;
+  font-weight: var(--font-weight-bold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+/* group heading with an arrow that hides / shows the modules under it */
+.shell-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: calc(100% - 1rem);
+  box-sizing: border-box;
+  margin: 0.35rem 0.5rem 0.1rem;
+  padding: 0.5rem 0.85rem;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  font: inherit;
+  font-size: var(--font-size-body); /* 0.88rem, same as the module names */
+  font-weight: var(--font-weight-bold);
+  color: var(--body-color);
+  cursor: pointer;
+  text-align: left;
+}
+/* Compliance Manager "Leasing Steps" style: icon + title + chevron, the items below it indented */
+.shell-group-icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+.shell-group-text {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+  white-space: normal;
+}
+.shell-items .shell-link {
+  padding: 0.45rem 0.65rem 0.45rem 1.9rem;
+  color: var(--text-muted);
+  font-weight: var(--font-weight-base);
+  align-items: flex-start;
+  overflow: hidden;
+  &:hover {
+    color: var(--body-color);
+  }
+  .shell-module-icon {
+    margin-top: 0.1rem;
+  }
+  .shell-link-label {
+    flex: 1;
+    min-width: 0;
+  }
+}
+.shell-items .shell-link--active {
+  padding-left: calc(1.9rem + 0.5rem);
+  color: var(--primary-dark);
+  font-weight: var(--font-weight-bold);
+}
+.shell-group-toggle:hover {
+  background: var(--highlight-bg);
+  color: var(--primary);
+}
+.shell-group-toggle:focus-visible {
+  outline: 0;
+  box-shadow: var(--focus-ring);
+}
+.shell-chevron {
+  flex: none;
+  box-sizing: border-box;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.2rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+/* nudged up so the rotated corner sits on the text's centre line */
+.shell-chevron.open {
+  transform: translateY(-0.15rem) rotate(45deg);
+}
+/* Tool switcher entries (ETL Generation / Validation): the open tool is bold with the blue bar, but not shaded like a page link */
+.shell-tool {
+  margin: 0.5rem 0.75rem 0.75rem;
+  padding: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  background: var(--surface-muted);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+}
+.shell-tool-title {
+  padding: 0.1rem 0.5rem 0.25rem;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+/* Tool dropdown */
+.shell-tool-select {
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  background: #fff;
+  color: var(--primary-dark);
+  font: inherit;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-bold);
+  cursor: pointer;
+  &:hover {
+    border-color: var(--primary);
+  }
+  &:focus-visible {
+    outline: 0;
+    border-color: var(--primary);
+    box-shadow: var(--focus-ring);
+  }
+}
+.shell-loading {
+  margin: 1rem 1.25rem;
+  font-size: var(--font-size-small);
+}
+.shell-items {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0.25rem;
+}
+.shell-section-meta {
+  flex: 0 0 auto;
+  align-self: center;
+  margin-left: auto;
+  min-width: 1.25rem;
+  padding: 0 0.45rem;
+  box-sizing: border-box;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.25rem;
+  text-align: center;
+  color: #fff;
+  background: var(--danger);
+  border-radius: 999px;
+}
+
+/* Status badge: shape + symbol + colour (KPI green / yellow / red), so state is clear without relying on colour alone. */
+.shell-items .shell-link {
+  position: relative;
+  padding-right: 0.65rem;
+}
+
+/* top-aligned with the first line, like the module icon, so a wrapped title keeps icon, text and dot on one line */
+.shell-items .shell-link .status-dot {
+  margin-left: auto;
+  margin-top: 0.05rem;
+  flex: 0 0 18px;
+  align-self: flex-start;
+  z-index: 1;
+}
+
+/* border-box so the empty (idle) and filled states are the same size */
+.status-dot {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.5625rem;
+  font-weight: 800;
+  line-height: 1;
+  color: #fff;
+  background: transparent;
+  border: 2px solid #c4c4c4;
+
+  &[data-state='idle'] {
+    background: #fff;
+    border-color: #bdbdbd;
+    box-sizing: border-box;
+  }
+
+  &[data-state='warning'] {
+    background: var(--kpi-yellow);
+    border-color: var(--kpi-yellow);
+    color: var(--body-color);
+    &::after {
+      content: '!';
+    }
+  }
+  &[data-state='pass'] {
+    background: var(--kpi-green);
+    border-color: var(--kpi-green);
+    color: var(--body-color);
+    &::after {
+      content: '✓';
+    }
+  }
+  &[data-state='error'] {
+    background: var(--kpi-red);
+    border-color: var(--kpi-red);
+    &::after {
+      content: '✕';
+    }
+  }
+}
+.shell-legend {
+  list-style: none;
+  /* left edge lines up with the sidebar icons (0.5rem link margin + 0.85rem link padding) */
+  margin: 1rem 1.35rem 0;
+  padding: 0.75rem 0 0;
+  border-top: 1px solid var(--border-subtle);
+  display: grid;
+  gap: 0.4rem;
+  font-size: var(--font-size-small);
+  line-height: 1.35;
+  color: var(--text-muted);
+  li {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  .status-dot {
+    flex-shrink: 0;
+  }
+}
+
+/*
+ * Laptop widths (a 1366px laptop is about 1100px / 910px wide at 125% / 150% browser zoom): the header drops its least useful items
+ * step by step, so nothing ever overlaps. Source selector, notifications and the user stay at every width.
+ */
+@media (max-width: 1280px) {
+  .cm-top-nav-inner {
+    padding: 0;
+  }
+  .cm-brand-block {
+    padding-left: 1rem;
+  }
+  .cm-top-tools {
+    padding-right: 1rem;
+  }
+  .cm-crumbs {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+}
+@media (max-width: 1180px) {
+  .cm-platform-pill {
+    display: none;
+  }
+  .shell-sidebar {
+    width: 17.75rem;
+    min-width: 17.75rem;
+    max-width: 17.75rem;
+    flex-basis: 17.75rem;
+  }
+}
+@media (max-width: 1000px) {
+  .cm-brand {
+    font-size: 1.25rem;
+  }
+  .cm-menu-btn-label {
+    display: none;
+  }
+  .cm-nav-link {
+    padding: 0 0.65rem;
+    min-height: 60px;
+  }
+  .cm-nav-flyout {
+    left: 0;
+    top: 100%;
+    border-radius: 0 0 2px 2px;
+  }
+  .shell-sidebar {
+    width: 17.75rem;
+    min-width: 17.75rem;
+    max-width: 17.75rem;
+    flex-basis: 17.75rem;
+  }
+}
+@media (max-width: 768px) {
+  /* Phones: header, navigation and page stack, so the page may scroll. */
+  .cm-shell {
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+  }
+  .cm-main {
+    overflow: visible;
+  }
+  .cm-body-layout {
+    flex-direction: column;
+  }
+  /* brand block and tools already carry the side padding; vertical padding would stop the Tool button filling the bar */
+  .cm-top-nav-inner {
+    padding: 0;
+    min-height: 60px;
+  }
+  .cm-platform-pill {
+    display: none;
+  }
+  .shell-sidebar {
+    position: static;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    flex: 0 0 auto;
+    max-height: none;
+    border-right: none;
+    border-bottom: 1px solid var(--border-color);
+  }
+}

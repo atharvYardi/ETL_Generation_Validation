@@ -1,0 +1,126 @@
+Attribute VB_Name = "Main_Filter"
+Sub Populate_ETL_Templates()
+    Dim ws As Worksheet
+    Set ws = Sheets("Main_Filter")
+    
+    Call Clear_Error_Tracking
+    
+    If ws.Range("AB2").Value = True Then
+        Call Populate_ETL_CommProp
+    End If
+    
+    If ws.Range("AB3").Value = True Then
+        Call Populate_ETL_Templates_SR(True, False)
+    End If
+    
+    If ws.Range("AB8").Value = True Then
+        Call Populate_ETL_Templates_SR(False, True)
+    End If
+    
+    If ws.Range("AB4").Value = True Then
+        Call Populate_ETL_Aff_Building
+        Call Sheet5.Validate_Aff_Building
+    End If
+    
+    If ws.Range("AB5").Value = True Then
+        Call Populate_ETL_ResUnitTypes
+    End If
+    
+    If ws.Range("AB6").Value = True Then
+        Call Populate_ETL_ResUnitTypeDetails
+    End If
+
+    If ws.Range("AB7").Value = True Then
+        Call Generate_ETL_CommUnit_Sheet
+    End If
+
+End Sub
+
+Sub ClearFilterData()
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets("Main_Filter")  ' <-- specify your sheet
+
+    ' Clear contents from specified merged cells
+    ws.Range("C8:K8").ClearContents
+    ws.Range("C13:K13").ClearContents
+End Sub
+
+Sub Clear_ETL_Templates()
+    Dim ws As Worksheet
+    Set ws = Sheets("Main_Filter")
+    
+    ' Check which checkboxes are TRUE
+    If ws.Range("AB2").Value = True Then
+        Call Clear_ETL_CommProp
+        Call Clear_Error_Tracking("ETL_CommProp")
+    End If
+    
+    If ws.Range("AB3").Value = True Then
+        Call Clear_ETL_ResSourceNames
+        Call Clear_Error_Tracking("ETL_ResSourceNames")
+    End If
+    
+    If ws.Range("AB8").Value = True Then
+        Call Clear_ETL_Rescancelreasons
+        Call Clear_Error_Tracking("ETL_Rescancelreasons")
+    End If
+    
+    If ws.Range("AB4").Value = True Then
+        Call Clear_ETL_Aff_Building
+        Call Clear_Error_Tracking("ETL_Aff_Building")
+    End If
+    
+    If ws.Range("AB5").Value = True Then
+        Call Clear_ETL_ResUnitTypes
+        Call Clear_Error_Tracking("ETL_ResUnitTypes")
+    End If
+    
+    If ws.Range("AB6").Value = True Then
+        Call Clear_ETL_ResUnitTypeDetails
+        Call Clear_Error_Tracking("ETL_ResUnitTypeDetails")
+    End If
+
+    If ws.Range("AB7").Value = True Then
+        Call Clear_ETL_CommUnits
+        Call Clear_Error_Tracking("ETL_CommUnits")
+    End If
+
+    MsgBox "Cleared ETL templates successfully.", vbInformation
+End Sub
+
+Sub Export_ETL_Templates_CSV()
+    Dim ws As Worksheet
+    Set ws = Sheets("Main_Filter")
+    
+    ' Check which checkboxes are TRUE
+    If ws.Range("AB2").Value = True Then
+        Call Generate_ETL_All_CommProp_CSV_Direct
+    End If
+    
+    If ws.Range("AB3").Value = True Then
+        Call Export_Sources_Reasons_CSV(True, False)
+    End If
+    
+    If ws.Range("AB8").Value = True Then
+        Call Export_Sources_Reasons_CSV(False, True)
+    End If
+    
+    If ws.Range("AB4").Value = True Then
+        Call Generate_ETL_Aff_Building_CSV_Direct
+    End If
+    
+    If ws.Range("AB5").Value = True Then
+        Call Generate_ETL_ResUnitTypes_CSV_Direct
+    End If
+    
+    If ws.Range("AB6").Value = True Then
+        Call Generate_ETL_ResUnitTypeDetails_CSV_Direct
+    End If
+
+    If ws.Range("AB7").Value = True Then
+        Call Generate_ETL_CommUnit_CSV_Direct
+    End If
+
+    'MsgBox "Populate completed for selected objects.", vbInformation
+End Sub
+

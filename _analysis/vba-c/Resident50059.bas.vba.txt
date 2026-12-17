@@ -1,0 +1,480 @@
+Attribute VB_Name = "Resident50059"
+Option Explicit
+'=========================================
+' Pull data from external reports into Aff_Resident
+'   1) C8:K8  -> normal 50059 report  -> fills A:D
+'   2) C13:K13 -> SSN Extract (sheet Pivot) -> fills E:H by name match (HOH only)
+'   3) Compare A:D vs E:H and highlight mismatches
+'=========================================
+Sub Pull_AffResident_From_Report()
+    On Error GoTo ErrHandler
+    Dim wbThis As Workbook
+    Dim wbSrc As Workbook          'first report
+    Dim wbSrc2 As Workbook         'second report
+    Dim wsRes As Worksheet
+    Dim wsAff As Worksheet
+    Dim wsSrc As Worksheet
+    Dim wsPivot As Worksheet
+    Dim reportPath As String
+    Dim headerRow As Long
+    Dim srcFirstCol As Long
+    Dim srcLastCol As Long
+    Dim srcMiddleCol As Long
+    Dim srcSSNCol As Long
+    Dim lastRow As Long
+    Dim r As Long
+    Dim destRow As Long
+    'second report vars
+    Dim reportPath2 As String
+    Dim headerRow2 As Long
+    Dim pivFirstCol As Long
+    Dim pivLastCol As Long
+    Dim pivMiddleCol As Long
+    Dim pivSSNCol As Long
+    Dim pivTypeCol As Long
+    Dim lastRow2 As Long
+    Dim lastAffRow As Long
+    Dim dict As Object
+    Dim key As String
+    Dim arr As Variant
+    Dim fName As String, lName As String, typeVal As String
+    Dim i As Long, j As Long
+    Dim vLeft As String, vRight As String
+    Application.ScreenUpdating = False
+    Application.EnableEvents = False
+    Set wbThis = ThisWorkbook
+    Set wsRes = wbThis.Worksheets("50059_Residents")
+    Set wsAff = wbThis.Worksheets("Aff_Resident")
+    '=========================================
+    ' 0) CHECK BOTH REPORT PATHS FIRST
+    '=========================================
+    reportPath = Trim(wsRes.Range("C8").Value)
+    reportPath2 = Trim(wsRes.Range("C13").Value)
+    If Len(reportPath) = 0 Or Len(reportPath2) = 0 Then
+        MsgBox "Invalid or missing Report Path", vbExclamation
+        GoTo Cleanup
+    End If
+    'Unhide Aff_Resident only after paths are valid
+    If wsAff.Visible <> xlSheetVisible Then
+        wsAff.Visible = xlSheetVisible
+    End If
+    '=========================================
+    ' 1) FIRST REPORT  (path in C8:K8) -> fills A:D
+    '=========================================
+    On Error Resume Next
+    Set wbSrc = Workbooks.Open(fileName:=reportPath, ReadOnly:=True)
+    On Error GoTo ErrHandler
+    If wbSrc Is Nothing Then
+        MsgBox "Unable to open report file: " & reportPath, vbCritical
+        GoTo SecondReport
+    End If
+    Set wsSrc = wbSrc.Worksheets(1)
+    'Find header row + cols
+    headerRow = FindHeaderRow(wsSrc, "First_Name")
+    If headerRow = 0 Then
+        MsgBox "'First_Name' header not found. Unable to detect header row in first report.", vbCritical
+        GoTo SecondReport
+    End If
+    srcFirstCol = FindHeaderColumn(wsSrc, headerRow, "First_Name")
+    srcLastCol = FindHeaderColumn(wsSrc, headerRow, "Last_Name")
+    srcMiddleCol = FindHeaderColumn(wsSrc, headerRow, "Middle_Name")
+    srcSSNCol = FindHeaderColumn(wsSrc, headerRow, "Social_Security_Number")
+    If srcFirstCol = 0 Or srcLastCol = 0 Or srcMiddleCol = 0 Or srcSSNCol = 0 Then
+        MsgBox "One or more required headers not found in the first report." & vbCrLf & _
+               "Required: First_Name, Last_Name, Middle_Name, Social_Security_Number", vbCritical
+        GoTo SecondReport
+    End If
+    'Fill A:D (trimmed)
+    wsAff.Range("A3:D" & wsAff.Rows.Count).ClearContents
+    lastRow = wsSrc.Cells(wsSrc.Rows.Count, srcFirstCol).End(xlUp).Row
+    If lastRow > headerRow Then
+        destRow = 3
+        For r = headerRow + 1 To lastRow
+            If Application.WorksheetFunction.CountA(wsSrc.Rows(r)) > 0 Then
+                wsAff.Cells(destRow, 1).Value = Trim$(CStr(wsSrc.Cells(r, srcFirstCol).Value))   'First Name
+                wsAff.Cells(destRow, 2).Value = Trim$(CStr(wsSrc.Cells(r, srcLastCol).Value))    'Last Name
+                wsAff.Cells(destRow, 3).Value = Trim$(CStr(wsSrc.Cells(r, srcMiddleCol).Value))  'Middle Name
+                wsAff.Cells(destRow, 4).Value = Trim$(CStr(wsSrc.Cells(r, srcSSNCol).Value))     'SSN
+                destRow = destRow + 1
+            End If
+        Next r
+    End If
+SecondReport:
+    'Close first report if open
+    On Error Resume Next
+    If Not wbSrc Is Nothing Then wbSrc.Close SaveChanges:=False
+    On Error GoTo ErrHandler
+    '=========================================
+    ' 2) SECOND REPORT  (path in C13:K13) -> sheet Pivot
+    '    Match by name rules and Type Of Resident = Head of household
+    '    Fill E:H on Aff_Resident
+    '=========================================
+    reportPath2 = Trim(wsRes.Range("C13").Value)
+    If Len(reportPath2) = 0 Then GoTo CompareSection   'no second file, but we can still compare
+    Set wbSrc2 = Workbooks.Open(fileName:=reportPath2, ReadOnly:=True)
+    If wbSrc2 Is Nothing Then
+        MsgBox "Unable to open SSN extract file: " & reportPath2, vbCritical
+        GoTo CompareSection
+    End If
+    On Error Resume Next
+    Set wsPivot = wbSrc2.Worksheets("Pivot")
+    On Error GoTo ErrHandler
+    If wsPivot Is Nothing Then
+        MsgBox "Sheet 'Pivot' not found in SSN extract file.", vbCritical
+        GoTo CompareSection
+    End If
+    'Find header row & columns in Pivot
+    headerRow2 = FindHeaderRow(wsPivot, "Last Name")
+    If headerRow2 = 0 Then
+        MsgBox "'Last Name' header not found in Pivot sheet.", vbCritical
+        GoTo CompareSection
+    End If
+    pivLastCol = FindHeaderColumn(wsPivot, headerRow2, "Last Name")
+    pivFirstCol = FindHeaderColumn(wsPivot, headerRow2, "First Name")
+    pivMiddleCol = FindHeaderColumn(wsPivot, headerRow2, "Middle Name")
+    pivSSNCol = FindHeaderColumn(wsPivot, headerRow2, "SSN number")
+    pivTypeCol = FindHeaderColumn(wsPivot, headerRow2, "Type Of Resident")
+    If pivLastCol = 0 Or pivFirstCol = 0 Or pivMiddleCol = 0 Or _
+       pivSSNCol = 0 Or pivTypeCol = 0 Then
+        MsgBox "One or more required headers not found on Pivot sheet." & vbCrLf & _
+               "Required: Last Name, First Name, Middle Name, SSN number, Type Of Resident", vbCritical
+        GoTo CompareSection
+    End If
+    'Build dictionary of HOH records from Pivot (with advanced name key)
+    Set dict = CreateObject("Scripting.Dictionary")
+    lastRow2 = wsPivot.Cells(wsPivot.Rows.Count, pivLastCol).End(xlUp).Row
+    For r = headerRow2 + 1 To lastRow2
+        If Application.WorksheetFunction.CountA(wsPivot.Rows(r)) > 0 Then
+            typeVal = Trim$(UCase$(CStr(wsPivot.Cells(r, pivTypeCol).Value)))
+            If typeVal = "HEAD OF HOUSEHOLD" Then
+                key = BuildNameKey(wsPivot.Cells(r, pivFirstCol).Value, _
+                                   wsPivot.Cells(r, pivLastCol).Value)
+                ReDim arr(1 To 4)
+                arr(1) = Trim$(CStr(wsPivot.Cells(r, pivFirstCol).Value))   'First Name
+                arr(2) = Trim$(CStr(wsPivot.Cells(r, pivLastCol).Value))    'Last Name
+                arr(3) = Trim$(CStr(wsPivot.Cells(r, pivMiddleCol).Value))  'Middle Name
+                arr(4) = Trim$(CStr(wsPivot.Cells(r, pivSSNCol).Value))     'SSN
+                dict(key) = arr
+            End If
+        End If
+    Next r
+    'Clear old E:H and fill matches from dictionary
+    lastAffRow = wsAff.Cells(wsAff.Rows.Count, 1).End(xlUp).Row
+    If lastAffRow >= 3 Then
+        wsAff.Range("E3:H" & lastAffRow).ClearContents
+        For i = 3 To lastAffRow
+            key = BuildNameKey(wsAff.Cells(i, 1).Value, _
+                               wsAff.Cells(i, 2).Value)
+            If Len(key) > 1 Then
+                If dict.Exists(key) Then
+                    arr = dict(key)
+                    wsAff.Cells(i, 5).Value = arr(1)   'First Name (from Pivot)
+                    wsAff.Cells(i, 6).Value = arr(2)   'Last Name
+                    wsAff.Cells(i, 7).Value = arr(3)   'Middle Name
+                    wsAff.Cells(i, 8).Value = arr(4)   'SSN
+                End If
+            End If
+        Next i
+    End If
+CompareSection:
+    '=========================================
+    ' 3) COMPARE A:D WITH E:H AND HIGHLIGHT MISMATCHES
+    '   (First Name, Last Name, Middle Name, SSN)
+    '=========================================
+    lastAffRow = wsAff.Cells(wsAff.Rows.Count, 1).End(xlUp).Row
+    If lastAffRow >= 3 Then
+        'clear previous colors
+        wsAff.Range("A3:H" & lastAffRow).Interior.ColorIndex = xlNone
+        For i = 3 To lastAffRow
+            'Check if E:H are all blank for this row ? skip highlighting
+            If Application.WorksheetFunction.CountA(wsAff.Range("E" & i & ":H" & i)) > 0 Then
+                For j = 1 To 4   'columns A–D vs E–H
+                    vLeft = Trim$(CStr(wsAff.Cells(i, j).Value))
+                    vRight = Trim$(CStr(wsAff.Cells(i, j + 4).Value))
+                    If StrComp(vLeft, vRight, vbTextCompare) <> 0 Then
+                        wsAff.Cells(i, j).Interior.Color = vbYellow
+                        wsAff.Cells(i, j + 4).Interior.Color = vbYellow
+                    End If
+                Next j
+            End If
+        Next i
+    End If
+    MsgBox "50059 Residents Data Validated Successfully", vbInformation
+Cleanup:
+    On Error Resume Next
+    If Not wbSrc2 Is Nothing Then wbSrc2.Close SaveChanges:=False
+    Application.ScreenUpdating = True
+    Application.EnableEvents = True
+    Exit Sub
+ErrHandler:
+    MsgBox "Error: " & Err.Number & " - " & Err.Description, vbCritical, "Pull_AffResident_From_Report"
+    Resume Cleanup
+End Sub
+'=========================================
+' Name helpers (implement your matching rules)
+'=========================================
+'Normalize a full name part (first or last):
+' - Uppercase
+' - Trim
+' - Remove ', . , , -
+' - Collapse multiple spaces
+Private Function NormalizeFullNamePart(ByVal s As Variant) As String
+    Dim t As String
+    t = UCase$(Trim$(CStr(s)))
+    If t = "" Then
+        NormalizeFullNamePart = ""
+        Exit Function
+    End If
+    t = Replace(t, "'", "")
+    t = Replace(t, ".", "")
+    t = Replace(t, ",", "")
+    t = Replace(t, "-", " ")
+    Do While InStr(t, "  ") > 0
+        t = Replace(t, "  ", " ")
+    Loop
+    NormalizeFullNamePart = t
+End Function
+'Base = first token only (handles SHONDARA AA ? SHONDARA, BENN AGGR ? BENN)
+Private Function BaseNameToken(ByVal fullPart As String) As String
+    Dim parts() As String
+    fullPart = Trim$(fullPart)
+    If fullPart = "" Then
+        BaseNameToken = ""
+    Else
+        parts = Split(fullPart, " ")
+        BaseNameToken = parts(0)
+    End If
+End Function
+'Build the key according to your examples:
+' - Remove special chars
+' - Extra words like "aa", "aggr" ignored by using base tokens
+'   So all of these normalize to the same key "BENN|SHONDARA":
+'   Shondara,Benn
+'   Shondara',Benn'
+'   Shondara aa,Benn
+'   Shondara,Benn aggr
+'   SHONDARA,BENN
+Private Function BuildNameKey(ByVal firstVal As Variant, ByVal lastVal As Variant) As String
+    Dim fFull As String, lFull As String
+    Dim fBase As String, lBase As String
+    fFull = NormalizeFullNamePart(firstVal)
+    lFull = NormalizeFullNamePart(lastVal)
+    fBase = BaseNameToken(fFull)
+    lBase = BaseNameToken(lFull)
+    If fBase = "" And lBase = "" Then
+        BuildNameKey = ""
+    Else
+        BuildNameKey = lBase & "|" & fBase
+    End If
+End Function
+'=========================================
+' Find the row that contains the header
+'=========================================
+Private Function FindHeaderRow(ws As Worksheet, headerText As String) As Long
+    Dim r As Long, lastRow As Long, lastCol As Long, c As Range
+    lastRow = 10 'Search first 10 rows for header
+    For r = 1 To lastRow
+        lastCol = ws.Cells(r, ws.Columns.Count).End(xlToLeft).Column
+        For Each c In ws.Range(ws.Cells(r, 1), ws.Cells(r, lastCol))
+            If Trim(CStr(c.Value)) = headerText Then
+                FindHeaderRow = r
+                Exit Function
+            End If
+        Next c
+    Next r
+    FindHeaderRow = 0
+End Function
+'=========================================
+' Find column by header name
+'=========================================
+Private Function FindHeaderColumn(ByVal ws As Worksheet, _
+                                  ByVal headerRow As Long, _
+                                  ByVal headerText As String) As Long
+    Dim lastCol As Long
+    Dim c As Range
+    lastCol = ws.Cells(headerRow, ws.Columns.Count).End(xlToLeft).Column
+    For Each c In ws.Range(ws.Cells(headerRow, 1), ws.Cells(headerRow, lastCol))
+        If Trim(CStr(c.Value)) = headerText Then
+            FindHeaderColumn = c.Column
+            Exit Function
+        End If
+    Next c
+    FindHeaderColumn = 0
+End Function
+Sub Update_Report_From_AffResident()
+    On Error GoTo ErrHandler
+    Dim wbThis As Workbook
+    Dim wbSrc As Workbook
+    Dim wsRes As Worksheet
+    Dim wsAff As Worksheet
+    Dim wsSrc As Worksheet
+    Dim reportPath As String
+    Dim headerRow As Long
+    Dim srcFirstCol As Long
+    Dim srcLastCol As Long
+    Dim srcMiddleCol As Long
+    Dim srcSSNCol As Long
+    Dim lastAffRow As Long
+    Dim lastSrcRow As Long
+    Dim i As Long, j As Long, r As Long
+    Dim updatedCount As Long
+    Dim origSSN As String
+    Dim origFirst As String, origLast As String, origMiddle As String
+    Dim srcRow As Long
+    Dim f As Range
+    Dim hasHighlighted As Boolean
+    Application.ScreenUpdating = False
+    Application.EnableEvents = False
+    Set wbThis = ThisWorkbook
+    Set wsRes = wbThis.Worksheets("50059_Residents")
+    Set wsAff = wbThis.Worksheets("Aff_Resident")
+    '--- CHECK IF Aff_Resident HAS DATA
+    lastAffRow = wsAff.Cells(wsAff.Rows.Count, 1).End(xlUp).Row
+    If lastAffRow < 3 Then
+        MsgBox "No data found on Aff_Resident sheet to update from.", vbExclamation
+        GoTo Cleanup
+    End If
+    '--- get path from C8 and validate
+    reportPath = Trim(wsRes.Range("C8").Value)
+    If Len(reportPath) = 0 Then
+        MsgBox "Invalid or missing Report Path", vbExclamation
+        GoTo Cleanup
+    End If
+    '--- open external report (first report) for editing
+    On Error Resume Next
+    Set wbSrc = Workbooks.Open(fileName:=reportPath, ReadOnly:=False)
+    On Error GoTo ErrHandler
+    If wbSrc Is Nothing Then
+        MsgBox "Invalid or missing Report Path", vbCritical
+        GoTo Cleanup
+    End If
+    Set wsSrc = wbSrc.Worksheets(1)
+    '--- find header row and columns in external report
+    headerRow = FindHeaderRow(wsSrc, "First_Name")
+    If headerRow = 0 Then
+        MsgBox "'First_Name' header not found in external report.", vbCritical
+        GoTo Cleanup
+    End If
+    srcFirstCol = FindHeaderColumn(wsSrc, headerRow, "First_Name")
+    srcLastCol = FindHeaderColumn(wsSrc, headerRow, "Last_Name")
+    srcMiddleCol = FindHeaderColumn(wsSrc, headerRow, "Middle_Name")
+    srcSSNCol = FindHeaderColumn(wsSrc, headerRow, "Social_Security_Number")
+    If srcFirstCol = 0 Or srcLastCol = 0 Or srcMiddleCol = 0 Or srcSSNCol = 0 Then
+        MsgBox "One or more required headers not found in external report." & vbCrLf & _
+               "Required: First_Name, Last_Name, Middle_Name, Social_Security_Number", vbCritical
+        GoTo Cleanup
+    End If
+    lastSrcRow = wsSrc.Cells(wsSrc.Rows.Count, srcFirstCol).End(xlUp).Row
+    updatedCount = 0
+    '-----------------------------------------
+    ' Loop Aff_Resident rows; only update cells that are highlighted (yellow)
+    '-----------------------------------------
+    For i = 3 To lastAffRow
+        'skip rows with no data at all
+        If Application.WorksheetFunction.CountA(wsAff.Range("A" & i & ":H" & i)) = 0 Then GoTo NextRow
+        'check if this row has any highlighted mismatch in A:D or E:H
+        hasHighlighted = False
+        For j = 1 To 4
+            If wsAff.Cells(i, j).Interior.ColorIndex <> xlNone _
+               Or wsAff.Cells(i, j + 4).Interior.ColorIndex <> xlNone Then
+                hasHighlighted = True
+                Exit For
+            End If
+        Next j
+        If Not hasHighlighted Then GoTo NextRow
+        '-------------------------------------
+        ' find corresponding row in external report
+        ' first try by original SSN (column D in Aff_Resident)
+        '-------------------------------------
+        srcRow = 0
+        origSSN = Trim$(CStr(wsAff.Cells(i, 4).Value)) 'D
+        If origSSN <> "" Then
+            With wsSrc.Columns(srcSSNCol)
+                Set f = .Find(What:=origSSN, LookIn:=xlValues, LookAt:=xlWhole, MatchCase:=False)
+            End With
+            If Not f Is Nothing Then
+                srcRow = f.Row
+            End If
+        End If
+        'fallback: match by normalized First + Last
+        If srcRow = 0 Then
+            origFirst = CStr(wsAff.Cells(i, 1).Value)
+            origLast = CStr(wsAff.Cells(i, 2).Value)
+            origMiddle = CStr(wsAff.Cells(i, 3).Value)
+            For r = headerRow + 1 To lastSrcRow
+                If NormalizeName(wsSrc.Cells(r, srcFirstCol).Value) = NormalizeName(origFirst) _
+                   And NormalizeName(wsSrc.Cells(r, srcLastCol).Value) = NormalizeName(origLast) Then
+                    srcRow = r
+                    Exit For
+                End If
+            Next r
+        End If
+        If srcRow = 0 Then GoTo NextRow  'no match in external report, skip
+        '-------------------------------------
+        ' write ONLY highlighted cells from E:H back to external report
+        ' A?E, B?F, C?G, D?H
+        '-------------------------------------
+        ' First Name (A/E)
+        If wsAff.Cells(i, 1).Interior.ColorIndex <> xlNone _
+           Or wsAff.Cells(i, 5).Interior.ColorIndex <> xlNone Then
+            wsSrc.Cells(srcRow, srcFirstCol).Value = wsAff.Cells(i, 5).Value
+            updatedCount = updatedCount + 1
+        End If
+        ' Last Name (B/F)
+        If wsAff.Cells(i, 2).Interior.ColorIndex <> xlNone _
+           Or wsAff.Cells(i, 6).Interior.ColorIndex <> xlNone Then
+            wsSrc.Cells(srcRow, srcLastCol).Value = wsAff.Cells(i, 6).Value
+            updatedCount = updatedCount + 1
+        End If
+        ' Middle Name (C/G)
+        If wsAff.Cells(i, 3).Interior.ColorIndex <> xlNone _
+           Or wsAff.Cells(i, 7).Interior.ColorIndex <> xlNone Then
+            wsSrc.Cells(srcRow, srcMiddleCol).Value = wsAff.Cells(i, 7).Value
+            updatedCount = updatedCount + 1
+        End If
+        ' SSN (D/H)
+        If wsAff.Cells(i, 4).Interior.ColorIndex <> xlNone _
+           Or wsAff.Cells(i, 8).Interior.ColorIndex <> xlNone Then
+            wsSrc.Cells(srcRow, srcSSNCol).Value = wsAff.Cells(i, 8).Value
+            updatedCount = updatedCount + 1
+        End If
+NextRow:
+    Next i
+    If updatedCount > 0 Then
+        wbSrc.Save
+        MsgBox "50059 report updated successfully from Aff_Resident.", vbInformation
+    Else
+        MsgBox "No highlighted mismatched data found to update in external report.", vbInformation
+    End If
+Cleanup:
+    On Error Resume Next
+    If Not wbSrc Is Nothing Then wbSrc.Close SaveChanges:=False
+    Application.ScreenUpdating = True
+    Application.EnableEvents = True
+    Exit Sub
+ErrHandler:
+    MsgBox "Error: " & Err.Number & " - " & Err.Description, vbCritical, "Update_Report_From_AffResident"
+    Resume Cleanup
+End Sub
+Sub Clear_ETL_Aff_Resident()
+    Dim ws As Worksheet
+    Dim rng As Range
+    Set ws = ThisWorkbook.Sheets("Aff_Resident")
+    Set rng = ws.Rows("3:" & ws.Rows.Count)
+    'Clear only data
+    rng.ClearContents
+    'Clear only background color (keep fonts & borders)
+    rng.Interior.ColorIndex = xlNone
+    ' Optionally clear font color also (if highlighting changed font color)
+    'rng.Font.ColorIndex = xlAutomatic
+    ' Hide the sheet (Optional)
+     ws.Visible = xlSheetHidden
+     MsgBox "Cleared Aff_Resident sheet successfully.", vbInformation
+End Sub
+Sub Clear_50059_Residents_Filter()
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets("50059_Residents")  ' <-- Updated sheet name
+    ' Clear contents from specified merged cells
+    ws.Range("C8:K8").ClearContents
+    ws.Range("C13:K13").ClearContents
+End Sub

@@ -1,0 +1,56 @@
+Attribute VB_Name = "Sheet8"
+Attribute VB_Base = "0{00020820-0000-0000-C000-000000000046}"
+Attribute VB_GlobalNameSpace = False
+Attribute VB_Creatable = False
+Attribute VB_PredeclaredId = True
+Attribute VB_Exposed = True
+Attribute VB_TemplateDerived = False
+Attribute VB_Customizable = True
+Private Sub Worksheet_Change(ByVal Target As Range)
+    On Error GoTo ExitHandler
+    Application.EnableEvents = False
+    ValidateResSourceNames Me, Target
+ExitHandler:
+    Application.EnableEvents = True
+End Sub
+Public Sub ValidateResSourceNames(ws As Worksheet, Target As Range)
+    Dim wsETL As Worksheet
+    Dim colName As String
+    Dim requiredField As Boolean
+    Dim maxLen As Long
+    Set wsETL = ThisWorkbook.Worksheets("ETL_ResSourceNames")
+    ' Only validate rows 3+
+    If Target.Row < 3 Then Exit Sub
+    requiredField = True
+    Select Case True
+        Case Target.Column = Common.FindHeaderColumn(wsETL, "Property_Code", 2)
+            colName = "Property_Code"
+        Case Target.Column = Common.FindHeaderColumn(wsETL, "Source_Name", 2)
+            colName = "Source_Name"
+        Case Else
+            requiredField = False
+    End Select
+    If Not requiredField Then Exit Sub
+    ' MISSING FIELD ----------
+    If Trim(CStr(Target.Value)) = "" Then
+        Target.Interior.Color = vbYellow
+        LogError wsETL.name, colName, Target.Row, colName & " is missing."
+    Else
+        Target.Interior.ColorIndex = xlNone
+        ClearSpecificError wsETL.name, colName, Target.Row
+    End If
+    ' MAX LENGTH --------------
+    maxLen = GetMaxLength(colName)
+    If maxLen > 0 And Len(CStr(Target.Value)) > maxLen Then
+        Target.Interior.Color = RGB(255, 165, 0)
+        LogError wsETL.name, colName, Target.Row, colName & _
+            " exceeds max length of " & maxLen & "."
+    End If
+End Sub
+Private Function GetMaxLength(fieldName As String) As Long
+    Select Case fieldName
+        Case "Property_Code": GetMaxLength = 8
+        Case "Source_Name": GetMaxLength = 40
+        Case Else: GetMaxLength = 0  ' No limit
+    End Select
+End Function

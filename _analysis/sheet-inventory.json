@@ -1,0 +1,2985 @@
+{
+ "defined_names": {},
+ "sheets": {
+  "Error_Tracking": {
+   "state": "visible",
+   "max_row": 349,
+   "max_col": 4,
+   "formula_count": 0,
+   "formulas_first": [],
+   "head_cells": [
+    {
+     "r": 1,
+     "c": 1,
+     "v": "Sheet"
+    },
+    {
+     "r": 1,
+     "c": 2,
+     "v": "Column"
+    },
+    {
+     "r": 1,
+     "c": 3,
+     "v": "Row"
+    },
+    {
+     "r": 1,
+     "c": 4,
+     "v": "Error Logs"
+    }
+   ],
+   "data_validations": 0
+  },
+  "Main_Filter": {
+   "state": "visible",
+   "max_row": 28,
+   "max_col": 28,
+   "formula_count": 0,
+   "formulas_first": [],
+   "head_cells": [
+    {
+     "r": 1,
+     "c": 1,
+     "v": "All Properties"
+    },
+    {
+     "r": 2,
+     "c": 28,
+     "v": "True"
+    },
+    {
+     "r": 3,
+     "c": 1,
+     "v": "VERSION | 07-Jul-2026"
+    },
+    {
+     "r": 3,
+     "c": 28,
+     "v": "True"
+    },
+    {
+     "r": 4,
+     "c": 28,
+     "v": "True"
+    },
+    {
+     "r": 5,
+     "c": 28,
+     "v": "True"
+    },
+    {
+     "r": 6,
+     "c": 28,
+     "v": "True"
+    },
+    {
+     "r": 7,
+     "c": 15,
+     "v": "Select ETL Objects:"
+    },
+    {
+     "r": 7,
+     "c": 28,
+     "v": "True"
+    },
+    {
+     "r": 8,
+     "c": 1,
+     "v": "Property Matrix folder:"
+    },
+    {
+     "r": 8,
+     "c": 28,
+     "v": "True"
+    },
+    {
+     "r": 13,
+     "c": 1,
+     "v": "Compliance Workbook folder:"
+    }
+   ],
+   "data_validations": 0
+  },
+  "AffUnit_Filter": {
+   "state": "visible",
+   "max_row": 25,
+   "max_col": 22,
+   "formula_count": 0,
+   "formulas_first": [],
+   "head_cells": [
+    {
+     "r": 1,
+     "c": 1,
+     "v": "Unit Directory"
+    },
+    {
+     "r": 8,
+     "c": 1,
+     "v": "Compliance Workbook Report*:"
+    },
+    {
+     "r": 13,
+     "c": 1,
+     "v": "Rent Roll Report:"
+    },
+    {
+     "r": 14,
+     "c": 1,
+     "v": "                         (only for 50059 property)"
+    }
+   ],
+   "data_validations": 0
+  },
+  "Resident_Filter": {
+   "state": "visible",
+   "max_row": 28,
+   "max_col": 26,
+   "formula_count": 0,
+   "formulas_first": [],
+   "head_cells": [
+    {
+     "r": 1,
+     "c": 1,
+     "v": "Resident & Roommate"
+    },
+    {
+     "r": 1,
+     "c": 26,
+     "v": "True"
+    },
+    {
+     "r": 2,
+     "c": 26,
+     "v": "False"
+    },
+    {
+     "r": 5,
+     "c": 19,
+     "v": "Source Columns"
+    },
+    {
+     "r": 5,
+     "c": 20,
+     "v": "Target Columns"
+    },
+    {
+     "r": 6,
+     "c": 19,
+     "v": "Apt Nbr"
+    },
+    {
+     "r": 6,
+     "c": 20,
+     "v": "Unit_Code"
+    },
+    {
+     "r": 7,
+     "c": 3,
+     "v": "(Used to pull Unit Code, Tenant Name, Move-In, Move-Out, and Leasing Dates Info.)"
+    },
+    {
+     "r": 7,
+     "c": 20,
+     "v": "Status"
+    },
+    {
+     "r": 8,
+     "c": 1,
+     "v": "Rent Roll Report:"
+    },
+    {
+     "r": 8,
+     "c": 19,
+     "v": "Tenant Name"
+    },
+    {
+     "r": 8,
+     "c": 20,
+     "v": "First_Name"
+    },
+    {
+     "r": 9,
+     "c": 19,
+     "v": "Tenant Name"
+    },
+    {
+     "r": 9,
+     "c": 20,
+     "v": "Last_Name"
+    },
+    {
+     "r": 10,
+     "c": 20,
+     "v": "Ext_Ref_Tenant_Id"
+    },
+    {
+     "r": 11,
+     "c": 19,
+     "v": "Household Member Name"
+    },
+    {
+     "r": 11,
+     "c": 20,
+     "v": "Middle_Name"
+    },
+    {
+     "r": 12,
+     "c": 3,
+     "v": "(Used to pull Tenant's Middle Name, SSN, Email, Phone Number Info.)"
+    },
+    {
+     "r": 12,
+     "c": 14,
+     "v": "Column names to prepare key"
+    },
+    {
+     "r": 12,
+     "c": 19,
+     "v": "SSN"
+    },
+    {
+     "r": 12,
+     "c": 20,
+     "v": "Social_Security_Number"
+    },
+    {
+     "r": 13,
+     "c": 1,
+     "v": "All Active Resident Report:"
+    },
+    {
+     "r": 13,
+     "c": 14,
+     "v": "Unit Code"
+    },
+    {
+     "r": 13,
+     "c": 16,
+     "v": "Resident Name"
+    },
+    {
+     "r": 13,
+     "c": 19,
+     "v": "Address_1"
+    },
+    {
+     "r": 13,
+     "c": 20,
+     "v": "Address1"
+    },
+    {
+     "r": 14,
+     "c": 14,
+     "v": "Apt#"
+    },
+    {
+     "r": 14,
+     "c": 16,
+     "v": "Household Member Name"
+    },
+    {
+     "r": 14,
+     "c": 19,
+     "v": "Address_2"
+    },
+    {
+     "r": 14,
+     "c": 20,
+     "v": "Address2"
+    }
+   ],
+   "data_validations": 0
+  },
+  "50059_Residents": {
+   "state": "visible",
+   "max_row": 40,
+   "max_col": 18,
+   "formula_count": 0,
+   "formulas_first": [],
+   "head_cells": [
+    {
+     "r": 1,
+     "c": 1,
+     "v": "50059 Residents (Only for 50059 Property)"
+    },
+    {
+     "r": 8,
+     "c": 1,
+     "v": "ResResidents ETL File:"
+    },
+    {
+     "r": 13,
+     "c": 1,
+     "v": "SSN Extraction File:"
+    }
+   ],
+   "data_validations": 0
+  },
+  "Lease Charges": {
+   "state": "visible",
+   "max_row": 18,
+   "max_col": 20,
+   "formula_count": 0,
+   "formulas_first": [],
+   "head_cells": [
+    {
+     "r": 1,
+     "c": 1,
+     "v": "Lease Charges"
+    },
+    {
+     "r": 6,
+     "c": 1,
+     "v": "Fields marked with * are required"
+    },
+    {
+     "r": 6,
+     "c": 15,
+     "v": "Lease Charge settings:"
+    },
+    {
+     "r": 7,
+     "c": 15,
+     "v": "Lease Charge Column Header"
+    },
+    {
+     "r": 7,
+     "c": 17,
+     "v": "Charge Code"
+    },
+    {
+     "r": 7,
+     "c": 19,
+     "v": "Is Subsdy charge code?"
+    },
+    {
+     "r": 7,
+     "c": 20,
+     "v": "Applicable for 50059 tenants?"
+    },
+    {
+     "r": 8,
+     "c": 1,
+     "v": "Rent Roll Report*:"
+    },
+    {
+     "r": 9,
+     "c": 15,
+     "v": "Rent"
+    },
+    {
+     "r": 9,
+     "c": 17,
+     "v": "rent"
+    },
+    {
+     "r": 9,
+     "c": 19,
+     "v": "No"
+    },
+    {
+     "r": 9,
+     "c": 20,
+     "v": "No"
+    },
+    {
+     "r": 10,
+     "c": 15,
+     "v": "Subsidy"
+    },
+    {
+     "r": 10,
+     "c": 17,
+     "v": "sub"
+    },
+    {
+     "r": 10,
+     "c": 19,
+     "v": "Yes"
+    },
+    {
+     "r": 10,
+     "c": 20,
+     "v": "No"
+    },
+    {
+     "r": 11,
+     "c": 1,
+     "v": "Property Code*:"
+    },
+    {
+     "r": 13,
+     "c": 1,
+     "v": "Go Live Date*:"
+    }
+   ],
+   "data_validations": 2
+  },
+  "Security Deposit": {
+   "state": "visible",
+   "max_row": 14,
+   "max_col": 18,
+   "formula_count": 0,
+   "formulas_first": [],
+   "head_cells": [
+    {
+     "r": 1,
+     "c": 1,
+     "v": "Security Deposit"
+    },
+    {
+     "r": 7,
+     "c": 15,
+     "v": "Deposit Type"
+    },
+    {
+     "r": 7,
+     "c": 17,
+     "v": "Include?"
+    },
+    {
+     "r": 7,
+     "c": 18,
+     "v": "Charge Code"
+    },
+    {
+     "r": 8,
+     "c": 1,
+     "v": "Deposit on Hand Report:"
+    },
+    {
+     "r": 9,
+     "c": 15,
+     "v": "Security Deposit"
+    },
+    {
+     "r": 9,
+     "c": 17,
+     "v": "Yes"
+    },
+    {
+     "r": 9,
+     "c": 18,
+     "v": "secdep"
+    },
+    {
+     "r": 10,
+     "c": 15,
+     "v": "Unapplied Deposit"
+    },
+    {
+     "r": 10,
+     "c": 17,
+     "v": "No"
+    },
+    {
+     "r": 11,
+     "c": 1,
+     "v": "Property Code:"
+    },
+    {
+     "r": 11,
+     "c": 15,
+     "v": "Pet Deposit"
+    },
+    {
+     "r": 11,
+     "c": 17,
+     "v": "Yes"
+    },
+    {
+     "r": 11,
+     "c": 18,
+     "v": "pet"
+    },
+    {
+     "r": 13,
+     "c": 1,
+     "v": "Go Live Date:"
+    }
+   ],
+   "data_validations": 2
+  },
+  "ChgPrepay": {
+   "state": "visible",
+   "max_row": 18,
+   "max_col": 17,
+   "formula_count": 0,
+   "formulas_first": [],
+   "head_cells": [
+    {
+     "r": 1,
+     "c": 1,
+     "v": "Charges & Prepayments"
+    },
+    {
+     "r": 8,
+     "c": 1,
+     "v": "AR Aging Report:"
+    },
+    {
+     "r": 8,
+     "c": 16,
+     "v": "Source Column"
+    },
+    {
+     "r": 8,
+     "c": 17,
+     "v": "Target Column"
+    },
+    {
+     "r": 9,
+     "c": 16,
+     "v": "Apt Nbr"
+    },
+    {
+     "r": 9,
+     "c": 17,
+     "v": "Unit Code"
+    },
+    {
+     "r": 10,
+     "c": 16,
+     "v": "Name"
+    },
+    {
+     "r": 10,
+     "c": 17,
+     "v": "Resident Name"
+    },
+    {
+     "r": 11,
+     "c": 16,
+     "v": "Receivable Type"
+    },
+    {
+     "r": 11,
+     "c": 17,
+     "v": "Charge Code"
+    },
+    {
+     "r": 12,
+     "c": 1,
+     "v": "Property Code:"
+    },
+    {
+     "r": 12,
+     "c": 16,
+     "v": "Balance"
+    },
+    {
+     "r": 12,
+     "c": 17,
+     "v": "Amount"
+    }
+   ],
+   "data_validations": 0
+  },
+  "ETL_FinCharges": {
+   "state": "hidden",
+   "max_row": 251,
+   "max_col": 57,
+   "formula_count": 0,
+   "formulas_first": [],
+   "head_cells": [
+    {
+     "r": 1,
+     "c": 1,
+     "v": "FinCharges"
+    },
+    {
+     "r": 2,
+     "c": 1,
+     "v": "TRANNUM"
+    },
+    {
+     "r": 2,
+     "c": 2,
+     "v": "PROPERTY"
+    },
+    {
+     "r": 2,
+     "c": 3,
+     "v": "REF_PROPERTY_ID"
+    },
+    {
+     "r": 2,
+     "c": 4,
+     "v": "PERSON"
+    },
+    {
+     "r": 2,
+     "c": 5,
+     "v": "OFFSET"
+    },
+    {
+     "r": 2,
+     "c": 6,
+     "v": "AMOUNT"
+    },
+    {
+     "r": 2,
+     "c": 7,
+     "v": "DATE"
+    },
+    {
+     "r": 2,
+     "c": 8,
+     "v": "POSTMONTH"
+    },
+    {
+     "r": 2,
+     "c": 9,
+     "v": "ACCOUNT"
+    },
+    {
+     "r": 2,
+     "c": 10,
+     "v": "ACCRUAL"
+    },
+    {
+     "r": 2,
+     "c": 11,
+     "v": "NOTES"
+    },
+    {
+     "r": 2,
+     "c": 12,
+     "v": "USERDEFINEDFIELD1"
+    },
+    {
+     "r": 2,
+     "c": 13,
+     "v": "REF"
+    },
+    {
+     "r": 2,
+     "c": 14,
+     "v": "DOCUMENTSEQUENCENUMBER"
+    },
+    {
+     "r": 2,
+     "c": 15,
+     "v": "UNIT"
+    },
+    {
+     "r": 2,
+     "c": 16,
+     "v": "SEGMENT1"
+    },
+    {
+     "r": 2,
+     "c": 17,
+     "v": "SEGMENT2"
+    },
+    {
+     "r": 2,
+     "c": 18,
+     "v": "SEGMENT3"
+    },
+    {
+     "r": 2,
+     "c": 19,
+     "v": "SEGMENT4"
+    },
+    {
+     "r": 2,
+     "c": 20,
+     "v": "SEGMENT5"
+    },
+    {
+     "r": 2,
+     "c": 21,
+     "v": "SEGMENT6"
+    },
+    {
+     "r": 2,
+     "c": 22,
+     "v": "SEGMENT7"
+    },
+    {
+     "r": 2,
+     "c": 23,
+     "v": "SEGMENT8"
+    },
+    {
+     "r": 2,
+     "c": 24,
+     "v": "SEGMENT9"
+    },
+    {
+     "r": 2,
+     "c": 25,
+     "v": "SEGMENT10"
+    },
+    {
+     "r": 2,
+     "c": 26,
+     "v": "SEGMENT11"
+    },
+    {
+     "r": 2,
+     "c": 27,
+     "v": "SEGMENT12"
+    },
+    {
+     "r": 2,
+     "c": 28,
+     "v": "TRANAMOUNT"
+    },
+    {
+     "r": 2,
+     "c": 29,
+     "v": "TRANCURRENCYID"
+    },
+    {
+     "r": 2,
+     "c": 30,
+     "v": "EXCHANGERATE"
+    },
+    {
+     "r": 2,
+     "c": 31,
+     "v": "EXCHANGERATEDATE"
+    },
+    {
+     "r": 2,
+     "c": 32,
+     "v": "EXCHANGERATE2"
+    },
+    {
+     "r": 2,
+     "c": 33,
+     "v": "EXCHANGERATEDATE2"
+    },
+    {
+     "r": 2,
+     "c": 34,
+     "v": "TAXAMOUNT1"
+    },
+    {
+     "r": 2,
+     "c": 35,
+     "v": "TAXAMOUNT2"
+    },
+    {
+     "r": 2,
+     "c": 36,
+     "v": "FROMDATE"
+    },
+    {
+     "r": 2,
+     "c": 37,
+     "v": "TODATE"
+    },
+    {
+     "r": 2,
+     "c": 38,
+     "v": "TAXPOINTDATE"
+    },
+    {
+     "r": 2,
+     "c": 39,
+     "v": "VATTRANTYPEID"
+    },
+    {
+     "r": 2,
+     "c": 40,
+     "v": "VATRATEID"
+    },
+    {
+     "r": 2,
+     "c": 41,
+     "v": "TRANDATE"
+    },
+    {
+     "r": 2,
+     "c": 42,
+     "v": "INTERNATIONALPAYMENTTYPE"
+    },
+    {
+     "r": 2,
+     "c": 43,
+     "v": "NOTES2"
+    },
+    {
+     "r": 2,
+     "c": 44,
+     "v": "FUNCTIONALCURRENCYAMOUNT"
+    },
+    {
+     "r": 2,
+     "c": 45,
+     "v": "JOB"
+    },
+    {
+     "r": 2,
+     "c": 46,
+     "v": "CATEGORY"
+    },
+    {
+     "r": 2,
+     "c": 47,
+     "v": "CostCode"
+    },
+    {
+     "r": 2,
+     "c": 48,
+     "v": "Contract"
+    },
+    {
+     "r": 2,
+     "c": 49,
+     "v": "TRANFIELD1"
+    },
+    {
+     "r": 2,
+     "c": 50,
+     "v": "TRANFIELD2"
+    },
+    {
+     "r": 2,
+     "c": 51,
+     "v": "TRANFIELD3"
+    },
+    {
+     "r": 2,
+     "c": 52,
+     "v": "TRANFIELD4"
+    },
+    {
+     "r": 2,
+     "c": 53,
+     "v": "TRANFIELD5"
+    },
+    {
+     "r": 2,
+     "c": 54,
+     "v": "TRANFIELD6"
+    },
+    {
+     "r": 2,
+     "c": 55,
+     "v": "TRANFIELD7"
+    },
+    {
+     "r": 2,
+     "c": 56,
+     "v": "TRANFIELD8"
+    },
+    {
+     "r": 2,
+     "c": 57,
+     "v": "DISPLAYTYPE"
+    }
+   ],
+   "data_validations": 0
+  },
+  "ETL_FinPrePayments": {
+   "state": "hidden",
+   "max_row": 117,
+   "max_col": 18,
+   "formula_count": 0,
+   "formulas_first": [],
+   "head_cells": [
+    {
+     "r": 1,
+     "c": 1,
+     "v": "FinPrePayments"
+    },
+    {
+     "r": 2,
+     "c": 1,
+     "v": "Id"
+    },
+    {
+     "r": 2,
+     "c": 2,
+     "v": "PersonId"
+    },
+    {
+     "r": 2,
+     "c": 3,
+     "v": "Property_Code"
+    },
+    {
+     "r": 2,
+     "c": 4,
+     "v": "Date"
+    },
+    {
+     "r": 2,
+     "c": 5,
+     "v": "AccountId"
+    },
+    {
+     "r": 2,
+     "c": 6,
+     "v": "CashAccountId"
+    },
+    {
+     "r": 2,
+     "c": 7,
+     "v": "Amount"
+    },
+    {
+     "r": 2,
+     "c": 8,
+     "v": "CompanyId"
+    },
+    {
+     "r": 2,
+     "c": 9,
+     "v": "POSTMONTH"
+    },
+    {
+     "r": 2,
+     "c": 10,
+     "v": "Ref_Property_ID"
+    },
+    {
+     "r": 2,
+     "c": 11,
+     "v": "Ext_Ref_Person_Id"
+    },
+    {
+     "r": 2,
+     "c": 12,
+     "v": "Notes"
+    },
+    {
+     "r": 2,
+     "c": 13,
+     "v": "CheckNumber"
+    },
+    {
+     "r": 2,
+     "c": 14,
+     "v": "HoldUntilDate"
+    },
+    {
+     "r": 2,
+     "c": 15,
+     "v": "IsAutoApply"
+    },
+    {
+     "r": 2,
+     "c": 16,
+     "v": "Unit_Code"
+    },
+    {
+     "r": 2,
+     "c": 17,
+     "v": "Cash"
+    },
+    {
+     "r": 2,
+     "c": 18,
+     "v": "CashInt"
+    }
+   ],
+   "data_validations": 0
+  },
+  "COA Mapping": {
+   "state": "visible",
+   "max_row": 202,
+   "max_col": 8,
+   "formula_count": 0,
+   "formulas_first": [],
+   "head_cells": [
+    {
+     "r": 1,
+     "c": 1,
+     "v": "Charge Code Mapping "
+    },
+    {
+     "r": 2,
+     "c": 2,
+     "v": "Source Charge Code "
+    },
+    {
+     "r": 2,
+     "c": 3,
+     "v": "Voyager Charge Code"
+    },
+    {
+     "r": 2,
+     "c": 4,
+     "v": "Is Subsidy Charge Code"
+    },
+    {
+     "r": 2,
+     "c": 5,
+     "v": "Is Suspense Charge Code"
+    },
+    {
+     "r": 3,
+     "c": 1,
+     "v": "1"
+    },
+    {
+     "r": 3,
+     "c": 7,
+     "v": "Column Name"
+    },
+    {
+     "r": 3,
+     "c": 8,
+     "v": "Notes"
+    },
+    {
+     "r": 4,
+     "c": 1,
+     "v": "2"
+    },
+    {
+     "r": 4,
+     "c": 7,
+     "v": "Is Subsidy Charge Code"
+    },
+    {
+     "r": 4,
+     "c": 8,
+     "v": "If the charge code is a subsidy charge code, select Yes. If it is not, select No or leave it blank."
+    },
+    {
+     "r": 5,
+     "c": 1,
+     "v": "3"
+    },
+    {
+     "r": 5,
+     "c": 7,
+     "v": "Is Suspense Charge Code"
+    },
+    {
+     "r": 5,
+     "c": 8,
+     "v": "If the charge Code is Suspense charge code then select Yes, and select No for Prepayment else blank we be treated as an Charge and listed on the FinCharge sheet"
+    },
+    {
+     "r": 6,
+     "c": 1,
+     "v": "4"
+    },
+    {
+     "r": 7,
+     "c": 1,
+     "v": "5"
+    },
+    {
+     "r": 8,
+     "c": 1,
+     "v": "6"
+    },
+    {
+     "r": 9,
+     "c": 1,
+     "v": "7"
+    },
+    {
+     "r": 10,
+     "c": 1,
+     "v": "8"
+    },
+    {
+     "r": 11,
+     "c": 1,
+     "v": "9"
+    },
+    {
+     "r": 12,
+     "c": 1,
+     "v": "10"
+    },
+    {
+     "r": 13,
+     "c": 1,
+     "v": "11"
+    },
+    {
+     "r": 14,
+     "c": 1,
+     "v": "12"
+    }
+   ],
+   "data_validations": 1
+  },
+  "Aff_Resident": {
+   "state": "hidden",
+   "max_row": 3,
+   "max_col": 8,
+   "formula_count": 0,
+   "formulas_first": [],
+   "head_cells": [
+    {
+     "r": 1,
+     "c": 1,
+     "v": "ResResidents ETL File"
+    },
+    {
+     "r": 1,
+     "c": 5,
+     "v": "SSN Extraction File"
+    },
+    {
+     "r": 2,
+     "c": 1,
+     "v": "First Name"
+    },
+    {
+     "r": 2,
+     "c": 2,
+     "v": "Last Name"
+    },
+    {
+     "r": 2,
+     "c": 3,
+     "v": "Middle Name"
+    },
+    {
+     "r": 2,
+     "c": 4,
+     "v": "SSN"
+    },
+    {
+     "r": 2,
+     "c": 5,
+     "v": "First Name"
+    },
+    {
+     "r": 2,
+     "c": 6,
+     "v": "Last Name"
+    },
+    {
+     "r": 2,
+     "c": 7,
+     "v": "Middle Name"
+    },
+    {
+     "r": 2,
+     "c": 8,
+     "v": "SSN"
+    }
+   ],
+   "data_validations": 0
+  },
+  "ETL_AffUnits": {
+   "state": "hidden",
+   "max_row": 5,
+   "max_col": 39,
+   "formula_count": 0,
+   "formulas_first": [],
+   "head_cells": [
+    {
+     "r": 1,
+     "c": 1,
+     "v": "AffUnits"
+    },
+    {
+     "r": 2,
+     "c": 1,
+     "v": "Property_Code"
+    },
+    {
+     "r": 2,
+     "c": 2,
+     "v": "Unit_Code"
+    },
+    {
+     "r": 2,
+     "c": 3,
+     "v": "Contract_Rent"
+    },
+    {
+     "r": 2,
+     "c": 4,
+     "v": "Bedrooms"
+    },
+    {
+     "r": 2,
+     "c": 5,
+     "v": "Set_Aside"
+    },
+    {
+     "r": 2,
+     "c": 6,
+     "v": "Utility_Allowance"
+    },
+    {
+     "r": 2,
+     "c": 7,
+     "v": "Contract_Number"
+    },
+    {
+     "r": 2,
+     "c": 8,
+     "v": "TRACS_Action"
+    },
+    {
+     "r": 2,
+     "c": 9,
+     "v": "Alternate_Id"
+    },
+    {
+     "r": 2,
+     "c": 10,
+     "v": "Tracs_Sent_Date"
+    },
+    {
+     "r": 2,
+     "c": 11,
+     "v": "Old_UnitId"
+    },
+    {
+     "r": 2,
+     "c": 12,
+     "v": "Is_Mobility_Impaired"
+    },
+    {
+     "r": 2,
+     "c": 13,
+     "v": "Is_Hearing_Impaired"
+    },
+    {
+     "r": 2,
+     "c": 14,
+     "v": "Is_Visually_Impaired"
+    },
+    {
+     "r": 2,
+     "c": 15,
+     "v": "Tax_Credit_Status"
+    },
+    {
+     "r": 2,
+     "c": 16,
+     "v": "Is_Vacant"
+    },
+    {
+     "r": 2,
+     "c": 17,
+     "v": "Move_In_Income_Fraction"
+    },
+    {
+     "r": 2,
+     "c": 18,
+     "v": "Current_Income_Fraction"
+    },
+    {
+     "r": 2,
+     "c": 19,
+     "v": "Target_Income_Fraction"
+    },
+    {
+     "r": 2,
+     "c": 20,
+     "v": "Planned_Set_Aside"
+    },
+    {
+     "r": 2,
+     "c": 21,
+     "v": "PSR_Targeted_UnitType"
+    },
+    {
+     "r": 2,
+     "c": 22,
+     "v": "PSR_Unit_Identity"
+    },
+    {
+     "r": 2,
+     "c": 23,
+     "v": "Tax_Credit_Max_Rent"
+    },
+    {
+     "r": 2,
+     "c": 24,
+     "v": "PSR_Exempt_Description"
+    },
+    {
+     "r": 2,
+     "c": 25,
+     "v": "AOD_Id"
+    },
+    {
+     "r": 2,
+     "c": 26,
+     "v": "Home_Type"
+    },
+    {
+     "r": 2,
+     "c": 27,
+     "v": "Home_Rent"
+    },
+    {
+     "r": 2,
+     "c": 28,
+     "v": "Home_FMR"
+    },
+    {
+     "r": 2,
+     "c": 29,
+     "v": "Is_Abated_Unit"
+    },
+    {
+     "r": 2,
+     "c": 30,
+     "v": "Home_Status"
+    },
+    {
+     "r": 2,
+     "c": 31,
+     "v": "Basic_Rent"
+    },
+    {
+     "r": 2,
+     "c": 32,
+     "v": "MINC_UnitId"
+    },
+    {
+     "r": 2,
+     "c": 33,
+     "v": "MINC_UnitType"
+    },
+    {
+     "r": 2,
+     "c": 34,
+     "v": "Sec236_Basic_Rent"
+    },
+    {
+     "r": 2,
+     "c": 35,
+     "v": "Tax_Credit_RentFloor"
+    },
+    {
+     "r": 2,
+     "c": 36,
+     "v": "Actual_Unit_Number"
+    },
+    {
+     "r": 2,
+     "c": 37,
+     "v": "HOME_SetAside_Type"
+    },
+    {
+     "r": 2,
+     "c": 38,
+     "v": "Ext_Ref_Unit_ID"
+    },
+    {
+     "r": 2,
+     "c": 39,
+     "v": "hmContract_ID"
+    }
+   ],
+   "data_validations": 0
+  },
+  "ETL_ResTenants": {
+   "state": "hidden",
+   "max_row": 79,
+   "max_col": 94,
+   "formula_count": 0,
+   "formulas_first": [],
+   "head_cells": [
+    {
+     "r": 1,
+     "c": 1,
+     "v": "ResTenants"
+    },
+    {
+     "r": 2,
+     "c": 1,
+     "v": "Property_Code"
+    },
+    {
+     "r": 2,
+     "c": 2,
+     "v": "Tenant_Code"
+    },
+    {
+     "r": 2,
+     "c": 3,
+     "v": "Unit_Code"
+    },
+    {
+     "r": 2,
+     "c": 4,
+     "v": "Status"
+    },
+    {
+     "r": 2,
+     "c": 5,
+     "v": "First_Name"
+    },
+    {
+     "r": 2,
+     "c": 6,
+     "v": "Last_Name"
+    },
+    {
+     "r": 2,
+     "c": 7,
+     "v": "Ext_Ref_Tenant_Id"
+    },
+    {
+     "r": 2,
+     "c": 8,
+     "v": "Ref_Property_ID"
+    },
+    {
+     "r": 2,
+     "c": 9,
+     "v": "Ref_Prospect_Id"
+    },
+    {
+     "r": 2,
+     "c": 10,
+     "v": "Ref_Unit_Id"
+    },
+    {
+     "r": 2,
+     "c": 11,
+     "v": "Prospect_Code"
+    },
+    {
+     "r": 2,
+     "c": 12,
+     "v": "Id"
+    },
+    {
+     "r": 2,
+     "c": 13,
+     "v": "Middle_Name"
+    },
+    {
+     "r": 2,
+     "c": 14,
+     "v": "Social_Security_Number"
+    },
+    {
+     "r": 2,
+     "c": 15,
+     "v": "Salutation"
+    },
+    {
+     "r": 2,
+     "c": 16,
+     "v": "Address1"
+    },
+    {
+     "r": 2,
+     "c": 17,
+     "v": "Address2"
+    },
+    {
+     "r": 2,
+     "c": 18,
+     "v": "City"
+    },
+    {
+     "r": 2,
+     "c": 19,
+     "v": "State"
+    },
+    {
+     "r": 2,
+     "c": 20,
+     "v": "Zipcode"
+    },
+    {
+     "r": 2,
+     "c": 21,
+     "v": "Email"
+    },
+    {
+     "r": 2,
+     "c": 22,
+     "v": "Phone_Number_1"
+    },
+    {
+     "r": 2,
+     "c": 23,
+     "v": "Phone_Number_2"
+    },
+    {
+     "r": 2,
+     "c": 24,
+     "v": "Phone_Number_3"
+    },
+    {
+     "r": 2,
+     "c": 25,
+     "v": "Phone_Number_4"
+    },
+    {
+     "r": 2,
+     "c": 26,
+     "v": "Payment_Type"
+    },
+    {
+     "r": 2,
+     "c": 27,
+     "v": "Payable_Type"
+    },
+    {
+     "r": 2,
+     "c": 28,
+     "v": "Rent"
+    },
+    {
+     "r": 2,
+     "c": 29,
+     "v": "Due_Day"
+    },
+    {
+     "r": 2,
+     "c": 30,
+     "v": "Move_In_Date"
+    },
+    {
+     "r": 2,
+     "c": 31,
+     "v": "Lease_Sign_Date"
+    },
+    {
+     "r": 2,
+     "c": 32,
+     "v": "Notice_Date"
+    },
+    {
+     "r": 2,
+     "c": 33,
+     "v": "Lease_From_Date"
+    },
+    {
+     "r": 2,
+     "c": 34,
+     "v": "Lease_To_Date"
+    },
+    {
+     "r": 2,
+     "c": 35,
+     "v": "Move_Out_Date"
+    },
+    {
+     "r": 2,
+     "c": 36,
+     "v": "LeaseType"
+    },
+    {
+     "r": 2,
+     "c": 37,
+     "v": "Renew_Date"
+    },
+    {
+     "r": 2,
+     "c": 38,
+     "v": "General_Info_1"
+    },
+    {
+     "r": 2,
+     "c": 39,
+     "v": "General_Info_2"
+    },
+    {
+     "r": 2,
+     "c": 40,
+     "v": "General_Info_3"
+    },
+    {
+     "r": 2,
+     "c": 41,
+     "v": "General_Info_4"
+    },
+    {
+     "r": 2,
+     "c": 42,
+     "v": "General_Info_5"
+    },
+    {
+     "r": 2,
+     "c": 43,
+     "v": "General_Info_6"
+    },
+    {
+     "r": 2,
+     "c": 44,
+     "v": "General_Info_7"
+    },
+    {
+     "r": 2,
+     "c": 45,
+     "v": "General_Info_8"
+    },
+    {
+     "r": 2,
+     "c": 46,
+     "v": "General_Info_9"
+    },
+    {
+     "r": 2,
+     "c": 47,
+     "v": "General_Info_10"
+    },
+    {
+     "r": 2,
+     "c": 48,
+     "v": "General_Info_11"
+    },
+    {
+     "r": 2,
+     "c": 49,
+     "v": "General_Info_12"
+    },
+    {
+     "r": 2,
+     "c": 50,
+     "v": "General_Info_13"
+    },
+    {
+     "r": 2,
+     "c": 51,
+     "v": "General_Info_14"
+    },
+    {
+     "r": 2,
+     "c": 52,
+     "v": "Late_Month_Rent_Deposit"
+    },
+    {
+     "r": 2,
+     "c": 53,
+     "v": "Paid_To_Date"
+    },
+    {
+     "r": 2,
+     "c": 54,
+     "v": "Non_Sufficient_Fund_Count"
+    },
+    {
+     "r": 2,
+     "c": 55,
+     "v": "LeaseGrossSQFT"
+    },
+    {
+     "r": 2,
+     "c": 56,
+     "v": "MovedOut"
+    },
+    {
+     "r": 2,
+     "c": 57,
+     "v": "MaintenanceNotes"
+    },
+    {
+     "r": 2,
+     "c": 58,
+     "v": "BillToCustomer"
+    },
+    {
+     "r": 2,
+     "c": 59,
+     "v": "ExtraAddressLine"
+    },
+    {
+     "r": 2,
+     "c": 60,
+     "v": "Gets1099"
+    }
+   ],
+   "data_validations": 2
+  },
+  "ETL_ResRoommates": {
+   "state": "hidden",
+   "max_row": 95,
+   "max_col": 35,
+   "formula_count": 0,
+   "formulas_first": [],
+   "head_cells": [
+    {
+     "r": 1,
+     "c": 1,
+     "v": "ResRoommates"
+    },
+    {
+     "r": 2,
+     "c": 1,
+     "v": "Tenant_Code"
+    },
+    {
+     "r": 2,
+     "c": 2,
+     "v": "Property_Code"
+    },
+    {
+     "r": 2,
+     "c": 3,
+     "v": "Unit_Code"
+    },
+    {
+     "r": 2,
+     "c": 4,
+     "v": "Ref_Property_ID"
+    },
+    {
+     "r": 2,
+     "c": 5,
+     "v": "Ext_Ref_Roommate_Id"
+    },
+    {
+     "r": 2,
+     "c": 6,
+     "v": "Ext_Ref_Tenant_Id"
+    },
+    {
+     "r": 2,
+     "c": 7,
+     "v": "Ref_Unit_Id"
+    },
+    {
+     "r": 2,
+     "c": 8,
+     "v": "Roommate_LastName"
+    },
+    {
+     "r": 2,
+     "c": 9,
+     "v": "Roommate_FirstName"
+    },
+    {
+     "r": 2,
+     "c": 10,
+     "v": "Roommate_Salutation "
+    },
+    {
+     "r": 2,
+     "c": 11,
+     "v": "Roommate_Code"
+    },
+    {
+     "r": 2,
+     "c": 12,
+     "v": "Roommate_Email "
+    },
+    {
+     "r": 2,
+     "c": 13,
+     "v": "Roommate_ALTEmail"
+    },
+    {
+     "r": 2,
+     "c": 14,
+     "v": "Roommate_MoveIn"
+    },
+    {
+     "r": 2,
+     "c": 15,
+     "v": "Roommate_MoveOut "
+    },
+    {
+     "r": 2,
+     "c": 16,
+     "v": "Roommate_Occupant"
+    },
+    {
+     "r": 2,
+     "c": 17,
+     "v": "Occupant_Type"
+    },
+    {
+     "r": 2,
+     "c": 18,
+     "v": "Roommate_ACHOptOut"
+    },
+    {
+     "r": 2,
+     "c": 19,
+     "v": "Roommate_PhoneNumber1"
+    },
+    {
+     "r": 2,
+     "c": 20,
+     "v": "Roommate_PhoneNumber2"
+    },
+    {
+     "r": 2,
+     "c": 21,
+     "v": "Roommate_PhoneNumber3"
+    },
+    {
+     "r": 2,
+     "c": 22,
+     "v": "Roommate_PhoneNumber4"
+    },
+    {
+     "r": 2,
+     "c": 23,
+     "v": "Roommate_Relationship "
+    },
+    {
+     "r": 2,
+     "c": 24,
+     "v": "Roommate_SSN"
+    },
+    {
+     "r": 2,
+     "c": 25,
+     "v": "Roommate_UserDefined0"
+    },
+    {
+     "r": 2,
+     "c": 26,
+     "v": "Roommate_UserDefined1"
+    },
+    {
+     "r": 2,
+     "c": 27,
+     "v": "Roommate_UserDefined2 "
+    },
+    {
+     "r": 2,
+     "c": 28,
+     "v": "Roommate_UserDefined3"
+    },
+    {
+     "r": 2,
+     "c": 29,
+     "v": "Roommate_UserDefined4"
+    },
+    {
+     "r": 2,
+     "c": 30,
+     "v": "Roommate_UserDefined5"
+    },
+    {
+     "r": 2,
+     "c": 31,
+     "v": "Roommate_UserDefined6"
+    },
+    {
+     "r": 2,
+     "c": 32,
+     "v": "Roommate_UserDefined7"
+    },
+    {
+     "r": 2,
+     "c": 33,
+     "v": "Roommate_UserDefined8"
+    },
+    {
+     "r": 2,
+     "c": 34,
+     "v": "Roommate_UserDefined9"
+    },
+    {
+     "r": 2,
+     "c": 35,
+     "v": "Roommate_Notes"
+    }
+   ],
+   "data_validations": 0
+  },
+  "ETL_ResLeaseCharges": {
+   "state": "hidden",
+   "max_row": 142,
+   "max_col": 16,
+   "formula_count": 0,
+   "formulas_first": [],
+   "head_cells": [
+    {
+     "r": 1,
+     "c": 1,
+     "v": "ResLeaseCharges"
+    },
+    {
+     "r": 2,
+     "c": 1,
+     "v": "Tenant_Code"
+    },
+    {
+     "r": 2,
+     "c": 2,
+     "v": "Ext_Ref_Tenant_Id"
+    },
+    {
+     "r": 2,
+     "c": 3,
+     "v": "Charge_Code"
+    },
+    {
+     "r": 2,
+     "c": 4,
+     "v": "From_Date"
+    },
+    {
+     "r": 2,
+     "c": 5,
+     "v": "To_Date"
+    },
+    {
+     "r": 2,
+     "c": 6,
+     "v": "Amount"
+    },
+    {
+     "r": 2,
+     "c": 7,
+     "v": "Property_Code"
+    },
+    {
+     "r": 2,
+     "c": 8,
+     "v": "Ref_Property_ID"
+    },
+    {
+     "r": 2,
+     "c": 9,
+     "v": "Is_Hold"
+    },
+    {
+     "r": 2,
+     "c": 10,
+     "v": "Is_Taxable"
+    },
+    {
+     "r": 2,
+     "c": 11,
+     "v": "Is_Ach"
+    },
+    {
+     "r": 2,
+     "c": 12,
+     "v": "Max_Month"
+    },
+    {
+     "r": 2,
+     "c": 13,
+     "v": "Is_CreditCard"
+    },
+    {
+     "r": 2,
+     "c": 14,
+     "v": "RentableItemType_Code"
+    },
+    {
+     "r": 2,
+     "c": 15,
+     "v": "RentableItem_Code"
+    },
+    {
+     "r": 2,
+     "c": 16,
+     "v": "LateFee"
+    }
+   ],
+   "data_validations": 0
+  },
+  "ETL_FinDeposits": {
+   "state": "hidden",
+   "max_row": 191,
+   "max_col": 14,
+   "formula_count": 0,
+   "formulas_first": [],
+   "head_cells": [
+    {
+     "r": 1,
+     "c": 1,
+     "v": "FinDeposits"
+    },
+    {
+     "r": 2,
+     "c": 1,
+     "v": "Tenant_Code"
+    },
+    {
+     "r": 2,
+     "c": 2,
+     "v": "Charge_Code"
+    },
+    {
+     "r": 2,
+     "c": 3,
+     "v": "DepositNumber"
+    },
+    {
+     "r": 2,
+     "c": 4,
+     "v": "Amount"
+    },
+    {
+     "r": 2,
+     "c": 5,
+     "v": "Property_Code"
+    },
+    {
+     "r": 2,
+     "c": 6,
+     "v": "VatTranType"
+    },
+    {
+     "r": 2,
+     "c": 7,
+     "v": "FromDate"
+    },
+    {
+     "r": 2,
+     "c": 8,
+     "v": "ToDate"
+    },
+    {
+     "r": 2,
+     "c": 9,
+     "v": "Post_Month"
+    },
+    {
+     "r": 2,
+     "c": 10,
+     "v": "Invoice_Date"
+    },
+    {
+     "r": 2,
+     "c": 11,
+     "v": "IsReverse_JE"
+    },
+    {
+     "r": 2,
+     "c": 12,
+     "v": "Notes"
+    },
+    {
+     "r": 2,
+     "c": 13,
+     "v": "Company"
+    },
+    {
+     "r": 2,
+     "c": 14,
+     "v": "FundingEntity"
+    }
+   ],
+   "data_validations": 0
+  },
+  "ETL_CommProp": {
+   "state": "hidden",
+   "max_row": 81,
+   "max_col": 47,
+   "formula_count": 0,
+   "formulas_first": [],
+   "head_cells": [
+    {
+     "r": 1,
+     "c": 1,
+     "v": "CommProperties"
+    },
+    {
+     "r": 2,
+     "c": 1,
+     "v": "Property_Code"
+    },
+    {
+     "r": 2,
+     "c": 2,
+     "v": "Country"
+    },
+    {
+     "r": 2,
+     "c": 3,
+     "v": "Ext_Ref_Property_Id"
+    },
+    {
+     "r": 2,
+     "c": 4,
+     "v": "Ref_Owner_Id"
+    },
+    {
+     "r": 2,
+     "c": 5,
+     "v": "Owner"
+    },
+    {
+     "r": 2,
+     "c": 6,
+     "v": "Addr1"
+    },
+    {
+     "r": 2,
+     "c": 7,
+     "v": "Addr2"
+    },
+    {
+     "r": 2,
+     "c": 8,
+     "v": "Addr3"
+    },
+    {
+     "r": 2,
+     "c": 9,
+     "v": "Addr4"
+    },
+    {
+     "r": 2,
+     "c": 10,
+     "v": "City"
+    },
+    {
+     "r": 2,
+     "c": 11,
+     "v": "State"
+    },
+    {
+     "r": 2,
+     "c": 12,
+     "v": "ZipCode"
+    },
+    {
+     "r": 2,
+     "c": 13,
+     "v": "VAT_Recovery_Type"
+    },
+    {
+     "r": 2,
+     "c": 14,
+     "v": "VAT_Opted"
+    },
+    {
+     "r": 2,
+     "c": 15,
+     "v": "International"
+    },
+    {
+     "r": 2,
+     "c": 16,
+     "v": "Affordable"
+    },
+    {
+     "r": 2,
+     "c": 17,
+     "v": "Student"
+    },
+    {
+     "r": 2,
+     "c": 18,
+     "v": "Association"
+    },
+    {
+     "r": 2,
+     "c": 19,
+     "v": "CanadianSocialHousing"
+    },
+    {
+     "r": 2,
+     "c": 20,
+     "v": "Commercial"
+    },
+    {
+     "r": 2,
+     "c": 21,
+     "v": "Military"
+    },
+    {
+     "r": 2,
+     "c": 22,
+     "v": "PublicHousing"
+    },
+    {
+     "r": 2,
+     "c": 23,
+     "v": "Senior"
+    },
+    {
+     "r": 2,
+     "c": 24,
+     "v": "Residential"
+    },
+    {
+     "r": 2,
+     "c": 25,
+     "v": "Is_Estate"
+    },
+    {
+     "r": 2,
+     "c": 26,
+     "v": "Tax_Status_Changed"
+    },
+    {
+     "r": 2,
+     "c": 27,
+     "v": "Status"
+    },
+    {
+     "r": 2,
+     "c": 28,
+     "v": "Tax_Recovery_Percentage"
+    },
+    {
+     "r": 2,
+     "c": 29,
+     "v": "Notes"
+    },
+    {
+     "r": 2,
+     "c": 30,
+     "v": "MLA"
+    },
+    {
+     "r": 2,
+     "c": 31,
+     "v": "Acquisition_Date"
+    },
+    {
+     "r": 2,
+     "c": 32,
+     "v": "NCREIF_Manager_ID"
+    },
+    {
+     "r": 2,
+     "c": 33,
+     "v": "Disposition_Asset_Date"
+    },
+    {
+     "r": 2,
+     "c": 34,
+     "v": "Purchase_Price"
+    },
+    {
+     "r": 2,
+     "c": 35,
+     "v": "True_Acquisition_Asset_Date"
+    },
+    {
+     "r": 2,
+     "c": 36,
+     "v": "Net_Sales_Price"
+    },
+    {
+     "r": 2,
+     "c": 37,
+     "v": "Asset_Date_Not_NCREIF"
+    },
+    {
+     "r": 2,
+     "c": 38,
+     "v": "Project_Type"
+    },
+    {
+     "r": 2,
+     "c": 39,
+     "v": "Ideal_Lease"
+    },
+    {
+     "r": 2,
+     "c": 40,
+     "v": "Months_To_Lease"
+    },
+    {
+     "r": 2,
+     "c": 41,
+     "v": "Contract_Reserve"
+    },
+    {
+     "r": 2,
+     "c": 42,
+     "v": "Commission_Percent"
+    },
+    {
+     "r": 2,
+     "c": 43,
+     "v": "Commission_Min"
+    },
+    {
+     "r": 2,
+     "c": 44,
+     "v": "Contract_Exp_Date"
+    },
+    {
+     "r": 2,
+     "c": 45,
+     "v": "VAT_Tran_Type"
+    },
+    {
+     "r": 2,
+     "c": 46,
+     "v": "Pur_Tran_Type"
+    },
+    {
+     "r": 2,
+     "c": 47,
+     "v": "Effective_Date"
+    }
+   ],
+   "data_validations": 0
+  },
+  "ETL_ResSourceNames": {
+   "state": "hidden",
+   "max_row": 2,
+   "max_col": 4,
+   "formula_count": 0,
+   "formulas_first": [],
+   "head_cells": [
+    {
+     "r": 1,
+     "c": 1,
+     "v": "ResSourceNames"
+    },
+    {
+     "r": 2,
+     "c": 1,
+     "v": "Property_Code"
+    },
+    {
+     "r": 2,
+     "c": 2,
+     "v": "Ref_Property_ID"
+    },
+    {
+     "r": 2,
+     "c": 3,
+     "v": "Source_Name"
+    },
+    {
+     "r": 2,
+     "c": 4,
+     "v": "Date_Inactive"
+    }
+   ],
+   "data_validations": 0
+  },
+  "ETL_Rescancelreasons": {
+   "state": "hidden",
+   "max_row": 147,
+   "max_col": 8,
+   "formula_count": 0,
+   "formulas_first": [],
+   "head_cells": [
+    {
+     "r": 1,
+     "c": 1,
+     "v": "Rescancelreasons"
+    },
+    {
+     "r": 2,
+     "c": 1,
+     "v": "Property_Code"
+    },
+    {
+     "r": 2,
+     "c": 2,
+     "v": "Ref_Property_ID"
+    },
+    {
+     "r": 2,
+     "c": 3,
+     "v": "Reasons"
+    },
+    {
+     "r": 2,
+     "c": 4,
+     "v": "Contact_Results"
+    },
+    {
+     "r": 2,
+     "c": 5,
+     "v": "Unqualified_Results"
+    },
+    {
+     "r": 2,
+     "c": 6,
+     "v": "Cancel_Application"
+    },
+    {
+     "r": 2,
+     "c": 7,
+     "v": "Denials"
+    },
+    {
+     "r": 2,
+     "c": 8,
+     "v": "Cancel_Move_In"
+    }
+   ],
+   "data_validations": 0
+  },
+  "ETL_ResUnitTypes": {
+   "state": "hidden",
+   "max_row": 2,
+   "max_col": 15,
+   "formula_count": 0,
+   "formulas_first": [],
+   "head_cells": [
+    {
+     "r": 1,
+     "c": 1,
+     "v": "ResUnitTypes"
+    },
+    {
+     "r": 2,
+     "c": 1,
+     "v": "UnitType_Code"
+    },
+    {
+     "r": 2,
+     "c": 2,
+     "v": "Ref_Property_ID"
+    },
+    {
+     "r": 2,
+     "c": 3,
+     "v": "Property_Code"
+    },
+    {
+     "r": 2,
+     "c": 4,
+     "v": "Description"
+    },
+    {
+     "r": 2,
+     "c": 5,
+     "v": "Beds"
+    },
+    {
+     "r": 2,
+     "c": 6,
+     "v": "Baths"
+    },
+    {
+     "r": 2,
+     "c": 7,
+     "v": "SQFT"
+    },
+    {
+     "r": 2,
+     "c": 8,
+     "v": "Rent"
+    },
+    {
+     "r": 2,
+     "c": 9,
+     "v": "Deposit"
+    },
+    {
+     "r": 2,
+     "c": 10,
+     "v": "MinimumRent"
+    },
+    {
+     "r": 2,
+     "c": 11,
+     "v": "Maximim_Rent"
+    },
+    {
+     "r": 2,
+     "c": 12,
+     "v": "UserDefined_1"
+    },
+    {
+     "r": 2,
+     "c": 13,
+     "v": "UserDefined_2"
+    },
+    {
+     "r": 2,
+     "c": 14,
+     "v": "UserDefined_3"
+    },
+    {
+     "r": 2,
+     "c": 15,
+     "v": "UserDefined_4"
+    }
+   ],
+   "data_validations": 0
+  },
+  "ETL_ResUnitTypeDetails": {
+   "state": "hidden",
+   "max_row": 211,
+   "max_col": 17,
+   "formula_count": 0,
+   "formulas_first": [],
+   "head_cells": [
+    {
+     "r": 1,
+     "c": 1,
+     "v": "ResUnitTypeDetails"
+    },
+    {
+     "r": 2,
+     "c": 1,
+     "v": "UnitType_Code"
+    },
+    {
+     "r": 2,
+     "c": 2,
+     "v": "ChargeType"
+    },
+    {
+     "r": 2,
+     "c": 3,
+     "v": "ChargeCode"
+    },
+    {
+     "r": 2,
+     "c": 4,
+     "v": "Amount"
+    },
+    {
+     "r": 2,
+     "c": 5,
+     "v": "Instances"
+    },
+    {
+     "r": 2,
+     "c": 6,
+     "v": "Tax"
+    },
+    {
+     "r": 2,
+     "c": 7,
+     "v": "Recurring"
+    },
+    {
+     "r": 2,
+     "c": 8,
+     "v": "Required"
+    },
+    {
+     "r": 2,
+     "c": 9,
+     "v": "Modify"
+    },
+    {
+     "r": 2,
+     "c": 10,
+     "v": "Months_to_Start"
+    },
+    {
+     "r": 2,
+     "c": 11,
+     "v": "Duration"
+    },
+    {
+     "r": 2,
+     "c": 12,
+     "v": "RentObject"
+    },
+    {
+     "r": 2,
+     "c": 13,
+     "v": "Remarks"
+    },
+    {
+     "r": 2,
+     "c": 14,
+     "v": "IsRoommate"
+    },
+    {
+     "r": 2,
+     "c": 15,
+     "v": "IsSpouse"
+    },
+    {
+     "r": 2,
+     "c": 16,
+     "v": "IsGuarantor"
+    },
+    {
+     "r": 2,
+     "c": 17,
+     "v": "IsOther"
+    }
+   ],
+   "data_validations": 0
+  },
+  "ETL_Aff_Building": {
+   "state": "hidden",
+   "max_row": 83,
+   "max_col": 23,
+   "formula_count": 0,
+   "formulas_first": [],
+   "head_cells": [
+    {
+     "r": 1,
+     "c": 1,
+     "v": "AffBuildings"
+    },
+    {
+     "r": 2,
+     "c": 1,
+     "v": "Property_Code"
+    },
+    {
+     "r": 2,
+     "c": 2,
+     "v": "Building_Code"
+    },
+    {
+     "r": 2,
+     "c": 3,
+     "v": "Address_Line1"
+    },
+    {
+     "r": 2,
+     "c": 4,
+     "v": "Address_Line2"
+    },
+    {
+     "r": 2,
+     "c": 5,
+     "v": "City"
+    },
+    {
+     "r": 2,
+     "c": 6,
+     "v": "State"
+    },
+    {
+     "r": 2,
+     "c": 7,
+     "v": "Zip_Code"
+    },
+    {
+     "r": 2,
+     "c": 8,
+     "v": "Crossover_Date"
+    },
+    {
+     "r": 2,
+     "c": 9,
+     "v": "Placed_In_Service_Date"
+    },
+    {
+     "r": 2,
+     "c": 10,
+     "v": "Allocation_Date"
+    },
+    {
+     "r": 2,
+     "c": 11,
+     "v": "BIN_Acquisition"
+    },
+    {
+     "r": 2,
+     "c": 12,
+     "v": "BIN_Rehab"
+    },
+    {
+     "r": 2,
+     "c": 13,
+     "v": "First_Credit_Year"
+    },
+    {
+     "r": 2,
+     "c": 14,
+     "v": "First_Year_Applicable_Fraction"
+    },
+    {
+     "r": 2,
+     "c": 15,
+     "v": "NAUR_Applies"
+    },
+    {
+     "r": 2,
+     "c": 16,
+     "v": "Date_NAUR_Effective"
+    },
+    {
+     "r": 2,
+     "c": 17,
+     "v": "Building_Id"
+    },
+    {
+     "r": 2,
+     "c": 18,
+     "v": "Income_Limit_Method"
+    },
+    {
+     "r": 2,
+     "c": 19,
+     "v": "UVR_Applies"
+    },
+    {
+     "r": 2,
+     "c": 20,
+     "v": "UVR_SQFT"
+    },
+    {
+     "r": 2,
+     "c": 21,
+     "v": "UVR_Vacated_Date"
+    },
+    {
+     "r": 2,
+     "c": 22,
+     "v": "County"
+    },
+    {
+     "r": 2,
+     "c": 23,
+     "v": "Tax_Credit_Type"
+    }
+   ],
+   "data_validations": 0
+  },
+  "ETL_CommUnits": {
+   "state": "hidden",
+   "max_row": 51,
+   "max_col": 49,
+   "formula_count": 0,
+   "formulas_first": [],
+   "head_cells": [
+    {
+     "r": 1,
+     "c": 1,
+     "v": "CommUnits"
+    },
+    {
+     "r": 2,
+     "c": 1,
+     "v": "Property_Code"
+    },
+    {
+     "r": 2,
+     "c": 2,
+     "v": "Unit_Code"
+    },
+    {
+     "r": 2,
+     "c": 3,
+     "v": "Rental_Type"
+    },
+    {
+     "r": 2,
+     "c": 4,
+     "v": "Country"
+    },
+    {
+     "r": 2,
+     "c": 5,
+     "v": "Ext_Ref_Unit_Id"
+    },
+    {
+     "r": 2,
+     "c": 6,
+     "v": "Ref_Property_Id"
+    },
+    {
+     "r": 2,
+     "c": 7,
+     "v": "Ref_Building_Id"
+    },
+    {
+     "r": 2,
+     "c": 8,
+     "v": "Ref_Floor_Id"
+    },
+    {
+     "r": 2,
+     "c": 9,
+     "v": "Bldg_Code"
+    },
+    {
+     "r": 2,
+     "c": 10,
+     "v": "Floor_Code"
+    },
+    {
+     "r": 2,
+     "c": 11,
+     "v": "Address_1"
+    },
+    {
+     "r": 2,
+     "c": 12,
+     "v": "Address_2"
+    },
+    {
+     "r": 2,
+     "c": 13,
+     "v": "Address_3"
+    },
+    {
+     "r": 2,
+     "c": 14,
+     "v": "Address_4"
+    },
+    {
+     "r": 2,
+     "c": 15,
+     "v": "City"
+    },
+    {
+     "r": 2,
+     "c": 16,
+     "v": "State"
+    },
+    {
+     "r": 2,
+     "c": 17,
+     "v": "Zip_Code"
+    },
+    {
+     "r": 2,
+     "c": 18,
+     "v": "Rent"
+    },
+    {
+     "r": 2,
+     "c": 19,
+     "v": "SQFT"
+    },
+    {
+     "r": 2,
+     "c": 20,
+     "v": "Rent_Ready"
+    },
+    {
+     "r": 2,
+     "c": 21,
+     "v": "BedRooms"
+    },
+    {
+     "r": 2,
+     "c": 22,
+     "v": "Exclude"
+    },
+    {
+     "r": 2,
+     "c": 23,
+     "v": "Available_Date"
+    },
+    {
+     "r": 2,
+     "c": 24,
+     "v": "Date_Ready"
+    },
+    {
+     "r": 2,
+     "c": 25,
+     "v": "Unit_Type"
+    },
+    {
+     "r": 2,
+     "c": 26,
+     "v": "Location"
+    },
+    {
+     "r": 2,
+     "c": 27,
+     "v": "Notes"
+    },
+    {
+     "r": 2,
+     "c": 28,
+     "v": "MLA"
+    },
+    {
+     "r": 2,
+     "c": 29,
+     "v": "Lease_Type"
+    },
+    {
+     "r": 2,
+     "c": 30,
+     "v": "Attributes_1"
+    },
+    {
+     "r": 2,
+     "c": 31,
+     "v": "Attributes_2"
+    },
+    {
+     "r": 2,
+     "c": 32,
+     "v": "Attributes_3"
+    },
+    {
+     "r": 2,
+     "c": 33,
+     "v": "Attributes_4"
+    },
+    {
+     "r": 2,
+     "c": 34,
+     "v": "Attributes_5"
+    },
+    {
+     "r": 2,
+     "c": 35,
+     "v": "Attributes_6"
+    },
+    {
+     "r": 2,
+     "c": 36,
+     "v": "Attributes_7"
+    },
+    {
+     "r": 2,
+     "c": 37,
+     "v": "Attributes_8"
+    },
+    {
+     "r": 2,
+     "c": 38,
+     "v": "Attributes_9"
+    },
+    {
+     "r": 2,
+     "c": 39,
+     "v": "Attributes_10"
+    },
+    {
+     "r": 2,
+     "c": 40,
+     "v": "Userdefined_1"
+    },
+    {
+     "r": 2,
+     "c": 41,
+     "v": "Userdefined_2"
+    },
+    {
+     "r": 2,
+     "c": 42,
+     "v": "Userdefined_3"
+    },
+    {
+     "r": 2,
+     "c": 43,
+     "v": "Userdefined_4"
+    },
+    {
+     "r": 2,
+     "c": 44,
+     "v": "Userdefined_5"
+    },
+    {
+     "r": 2,
+     "c": 45,
+     "v": "Userdefined_6"
+    },
+    {
+     "r": 2,
+     "c": 46,
+     "v": "Userdefined_7"
+    },
+    {
+     "r": 2,
+     "c": 47,
+     "v": "Userdefined_8"
+    },
+    {
+     "r": 2,
+     "c": 48,
+     "v": "Userdefined_9"
+    },
+    {
+     "r": 2,
+     "c": 49,
+     "v": "Userdefined_10"
+    }
+   ],
+   "data_validations": 0
+  }
+ }
+}

@@ -1,0 +1,1403 @@
+Attribute VB_Name = "ChgPrepay"
+Option Explicit
+' =============================================================================
+' Populate ETL_FinCharges from AR Aging Report (Charges & Prepayments)
+' Uses ChgPrepay for path, property, go-live, and column mapping.
+' Uses COA Mapping for charge code lookup and subsidy/suspense flags.
+' =============================================================================
+Private Const TARGET_SHEET As String = "ETL_FinCharges"
+Private Const TARGET_SHEET_PREPAY As String = "ETL_FinPrePayments"
+Private Const CHGPREPAY_SHEET As String = "ChgPrepay"
+Private Const COA_MAPPING_SHEET As String = "COA Mapping"
+Private Const MAX_HEADER_SEARCH_ROWS As Long = 50
+Private Const MAX_TARGET_HEADER_SEARCH_ROWS As Long = 50
+Private Const MAX_HEADER_ROWS_SPAN As Long = 5
+Private Const MAX_COLS As Long = 500
+Public Sub PopulateETL_FinCharges()
+    Dim wb As Workbook
+    Dim wsChg As Worksheet, wsCOA As Worksheet, wsTarget As Worksheet
+    Dim reportPath As String, propCode As String, goLiveDate As Date
+    Dim lastRow As Long, i As Long, r As Long, trannum As Long
+    Dim srcWb As Workbook
+    Dim srcWs As Worksheet
+    Dim headerRow As Long, colUnit As Long, colName As Long, colCharge As Long, colBalance As Long
+    Dim unitCode As String, residentName As String, chargeCode As String, amountVal As Variant
+    Dim voyagerCode As String, isSubsidy As Boolean
+    Dim dtDayBefore As Date, dtPostMonth As Date, dtSubsidy As Date
+    Dim personVal As String, offsetVal As String, dateVal As Date, refVal As String
+    Dim mappingUnit As String, mappingName As String, mappingCharge As String, mappingAmount As String
+    Dim lastTargetRow As Long, nr As Long, s As Long
+    Dim personPrefix As String
+    Dim foundSheet As Boolean
+    Dim targetHeaderRow As Long
+    Dim excludeRow As Boolean
+    Dim lastUnitCode As String, lastResidentName As String
+    Dim foundInCOA As Boolean
+    Dim unmappedCharges As Collection
+    Dim coaFirstRow As Long, coaLastRow As Long
+    Dim colCoaSource As Long, colCoaVoyager As Long, colCoaSubsidy As Long, colCoaSuspense As Long
+    Dim coaDict As Object
+    Dim colTTrannum As Long, colTProperty As Long, colTPerson As Long, colTOffset As Long
+    Dim colTAmount As Long, colTDate As Long, colTPostMonth As Long, colTNotes As Long, colTRef As Long
+    Dim oldScreenUpdating As Boolean, oldCalculation As XlCalculation, oldEnableEvents As Boolean
+    Dim suspenseVal As String
+    Dim srcCache As Object
+    Dim outCount As Long, maxOut As Long, o As Long
+    Dim arrTran() As Variant, arrPerson() As Variant, arrOffset() As Variant
+    Dim arrAmt() As Variant, arrDate() As Variant, arrRef() As Variant
+    Dim yellowRows As Collection
+    On Error GoTo ErrHandler
+    Set wb = ThisWorkbook
+    Set unmappedCharges = New Collection
+    oldScreenUpdating = Application.ScreenUpdating
+    oldCalculation = Application.Calculation
+    oldEnableEvents = Application.EnableEvents
+    ' --- Validations on ChgPrepay ---
+    Set wsChg = wb.Sheets(CHGPREPAY_SHEET)
+    reportPath = Trim(wsChg.Range("C8").Value)
+    If Len(reportPath) = 0 Then
+        MsgBox "Invalid or missing Security Deposit report path.", vbExclamation
+        Exit Sub
+    End If
+    If Dir(reportPath, vbDirectory) = "" And Dir(reportPath) = "" Then
+        MsgBox "Invalid or missing Security Deposit report path.", vbExclamation
+        Exit Sub
+    End If
+    propCode = Trim(wsChg.Range("C12").Value)
+    If Len(propCode) = 0 Then
+        MsgBox "Missing Property Code.", vbExclamation
+        Exit Sub
+    End If
+    If Not IsDate(wsChg.Range("C16").Value) Then
+        MsgBox "Missing Go Live Date.", vbExclamation
+        Exit Sub
+    End If
+    goLiveDate = CDate(wsChg.Range("C16").Value)
+    ' Optional PERSON prefix (e.g. P17); use if present
+    personPrefix = ""
+    On Error Resume Next
+    personPrefix = Trim(wsChg.Range("P17").Value)
+    On Error GoTo ErrHandler
+    ' Read column mapping from ChgPrepay (Source = column P, rows 9-12)
+    mappingUnit = Trim(wsChg.Range("P9").Value)   ' e.g. "Apt Nbr"
+    mappingName = Trim(wsChg.Range("P10").Value)   ' e.g. "Name"
+    mappingCharge = Trim(wsChg.Range("P11").Value) ' e.g. "Receivable Type"
+    mappingAmount = Trim(wsChg.Range("P12").Value)  ' e.g. "Balance"
+    If Len(mappingUnit) = 0 Or Len(mappingName) = 0 Or Len(mappingCharge) = 0 Or Len(mappingAmount) = 0 Then
+        MsgBox "Column mapping on ChgPrepay (P9:P12) is incomplete.", vbExclamation
+        Exit Sub
+    End If
+    ' Dates for target sheet
+    dtDayBefore = DateAdd("d", -1, goLiveDate)
+    dtPostMonth = DateSerial(Year(goLiveDate), Month(goLiveDate) - 1, 1)
+    dtSubsidy = DateSerial(Year(goLiveDate), Month(goLiveDate) - 1, 1) ' 1st of previous month for subsidy
+    ' Load COA Mapping: find sheet/columns by header (Source Charge Code, Voyager Charge Code)
+    If Not InitializeCOAMapping(wb, wsCOA, coaFirstRow, coaLastRow, colCoaSource, colCoaVoyager, colCoaSubsidy, colCoaSuspense) Then
+        MsgBox "Could not find COA Mapping sheet or required columns (Source Charge Code, Voyager Charge Code).", vbExclamation
+        Exit Sub
+    End If
+    Set coaDict = BuildCOALookupDict(wsCOA, coaFirstRow, coaLastRow, colCoaSource, colCoaVoyager, colCoaSubsidy, colCoaSuspense)
+    Application.ScreenUpdating = False
+    Application.Calculation = xlCalculationManual
+    Application.EnableEvents = False
+    Application.Interactive = False
+    Application.DisplayAlerts = False
+    Set srcWb = Workbooks.Open(reportPath, ReadOnly:=True, UpdateLinks:=0)
+    Application.DisplayAlerts = True
+    ' Find a sheet that has the required headers (try each sheet)
+    foundSheet = False
+    For s = 1 To srcWb.Sheets.Count
+        Set srcWs = srcWb.Sheets(s)
+        If FindSourceHeaders(srcWs, mappingUnit, mappingName, mappingCharge, mappingAmount, _
+            headerRow, colUnit, colName, colCharge, colBalance) Then
+            foundSheet = True
+            Exit For
+        End If
+    Next s
+    If Not foundSheet Then
+        srcWb.Close SaveChanges:=False
+        Application.ScreenUpdating = oldScreenUpdating
+        Application.Calculation = oldCalculation
+        Application.EnableEvents = oldEnableEvents
+        Application.Interactive = True
+        MsgBox "Could not find required column headers in the source report. Check that the file contains the source column names defined in ChgPrepay P9:P12.", vbExclamation
+        Exit Sub
+    End If
+    ' Prepare target sheet: find existing header row (do not overwrite headers)
+    Set wsTarget = wb.Sheets(TARGET_SHEET)
+    wsTarget.Visible = xlSheetVisible
+    targetHeaderRow = FindTargetHeaderRow(wsTarget)
+    If targetHeaderRow <= 0 Then
+        srcWb.Close SaveChanges:=False
+        Application.ScreenUpdating = oldScreenUpdating
+        Application.Calculation = oldCalculation
+        Application.EnableEvents = oldEnableEvents
+        Application.Interactive = True
+        MsgBox "Could not find header row on ETL_FinCharges (looking for ""TRANNUM"").", vbExclamation
+        Exit Sub
+    End If
+    ClearTargetFromRow3 wsTarget, targetHeaderRow
+    colTTrannum = ResolveColIndex(wsTarget, targetHeaderRow, "TRANNUM")
+    colTProperty = ResolveColIndex(wsTarget, targetHeaderRow, "PROPERTY", "PROPERTY_ID")
+    colTPerson = ResolveColIndex(wsTarget, targetHeaderRow, "PERSON")
+    colTOffset = ResolveColIndex(wsTarget, targetHeaderRow, "OFFSET")
+    colTAmount = ResolveColIndex(wsTarget, targetHeaderRow, "AMOUNT")
+    colTDate = ResolveColIndex(wsTarget, targetHeaderRow, "DATE")
+    colTPostMonth = ResolveColIndex(wsTarget, targetHeaderRow, "POSTMONTH")
+    colTNotes = ResolveColIndex(wsTarget, targetHeaderRow, "NOTES")
+    colTRef = ResolveColIndex(wsTarget, targetHeaderRow, "REF")
+    ' Write data from source (skip header row and "Total" rows)
+    lastTargetRow = targetHeaderRow
+    trannum = 1
+    lastUnitCode = "": lastResidentName = ""
+    lastRow = GetLastSourceRow(srcWs, headerRow, colUnit, colName, colCharge, colBalance)
+    Set srcCache = BuildSourceColumnCache(srcWs, headerRow + 1, lastRow, colUnit, colName, colCharge, colBalance)
+    Set yellowRows = New Collection
+    maxOut = lastRow - headerRow
+    If maxOut < 64 Then maxOut = 64
+    ReDim arrTran(1 To maxOut)
+    ReDim arrPerson(1 To maxOut)
+    ReDim arrOffset(1 To maxOut)
+    ReDim arrAmt(1 To maxOut)
+    ReDim arrDate(1 To maxOut)
+    ReDim arrRef(1 To maxOut)
+    outCount = 0
+    For r = headerRow + 1 To lastRow
+        ' Skip Total rows
+        If IsTotalRow(srcWs, r, colName, colUnit) Then GoTo NextRow
+        unitCode = Trim(CacheText(srcCache, r, "U"))
+        residentName = Trim(CacheText(srcCache, r, "N"))
+        chargeCode = NormalizeChargeKey(CacheText(srcCache, r, "C"))
+        amountVal = CacheValue(srcCache, r, "B")
+        unitCode = Replace(unitCode, Chr(160), " "): residentName = Replace(residentName, Chr(160), " ")
+        Do While InStr(residentName, "  ") > 0: residentName = Replace(residentName, "  ", " "): Loop
+        Do While InStr(unitCode, "  ") > 0: unitCode = Replace(unitCode, "  ", " "): Loop
+        residentName = Trim(residentName): unitCode = Trim(unitCode)
+        ' P10 column: resident name may include code in brackets - exclude bracket data for PERSON
+        residentName = StripBracketData(residentName)
+        If IsReportBannerRow(unitCode, residentName) Then GoTo NextRow
+        ' Skip any row that looks like a header (first or repeated/multi-page headers)
+        If IsSourceHeaderRow(unitCode, residentName, chargeCode, amountVal, mappingUnit, mappingName, mappingCharge, mappingAmount) Then GoTo NextRow
+        ' Only pull rows where the column in ChgPrepay P11 (e.g. Receivable Type) has data
+        If Len(chargeCode) = 0 Then GoTo NextRow
+        ' Track apartment/resident from source before COA filter (prior lines may be skipped)
+        UpdateSourceContext unitCode, residentName, lastUnitCode, lastResidentName
+        ResolveUnitAndResident unitCode, residentName, lastUnitCode, lastResidentName
+        personVal = personPrefix & ProcessPersonName(unitCode, residentName)
+        ' Skip if computed PERSON is header concatenation (e.g. AptNbrName from repeated header row)
+        If Len(personVal) > 0 Then
+            If UCase(Replace(Trim(personVal), " ", "")) = "APTNBRNAME" Or UCase(Replace(Trim(personVal), " ", "")) = "APTNAME" Then GoTo NextRow
+        End If
+        If Len(unitCode) = 0 And Len(residentName) = 0 And Len(chargeCode) = 0 Then GoTo NextRow
+        excludeRow = False
+        foundInCOA = False
+        LookupCOAFromDict chargeCode, coaDict, foundInCOA, voyagerCode, isSubsidy, suspenseVal
+        If foundInCOA And Len(suspenseVal) > 0 Then excludeRow = True
+        If excludeRow Then GoTo NextRow
+        If Not foundInCOA Then
+            offsetVal = ""
+            AddUnmappedCharge unmappedCharges, chargeCode
+        Else
+            offsetVal = voyagerCode
+        End If
+        If IsNumeric(amountVal) Then
+            amountVal = CDbl(amountVal)
+        ElseIf VarType(amountVal) = vbString And IsStringAmount(CStr(amountVal)) Then
+            amountVal = ParseAmount(CStr(amountVal))
+        Else
+            amountVal = 0
+        End If
+        If isSubsidy Then
+            dateVal = dtSubsidy
+            refVal = ":HAP BEGINNING BALANCE"
+        Else
+            dateVal = dtDayBefore
+            refVal = "BEGINNING BALANCE"
+        End If
+        outCount = outCount + 1
+        If outCount > UBound(arrTran) Then
+            maxOut = UBound(arrTran) + 256
+            ReDim Preserve arrTran(1 To maxOut)
+            ReDim Preserve arrPerson(1 To maxOut)
+            ReDim Preserve arrOffset(1 To maxOut)
+            ReDim Preserve arrAmt(1 To maxOut)
+            ReDim Preserve arrDate(1 To maxOut)
+            ReDim Preserve arrRef(1 To maxOut)
+        End If
+        o = outCount
+        arrTran(o) = trannum
+        If colTPerson > 0 Then arrPerson(o) = Common.AlphanumericOnly(personVal)
+        If colTOffset > 0 Then arrOffset(o) = offsetVal
+        If colTAmount > 0 Then arrAmt(o) = amountVal
+        If colTDate > 0 Then arrDate(o) = dateVal
+        If colTRef > 0 Then arrRef(o) = refVal
+        If Not foundInCOA Then yellowRows.Add targetHeaderRow + o
+        trannum = trannum + 1
+NextRow:
+    Next r
+    If outCount > 0 Then
+        Call WriteFinChargesOutput(wsTarget, targetHeaderRow, outCount, propCode, dtPostMonth, dtDayBefore, _
+            colTTrannum, colTProperty, colTPerson, colTOffset, colTAmount, colTDate, colTPostMonth, colTNotes, colTRef, _
+            arrTran, arrPerson, arrOffset, arrAmt, arrDate, arrRef)
+        Call ApplyYellowRows(wsTarget, yellowRows)
+        lastTargetRow = targetHeaderRow + outCount
+    End If
+    If unmappedCharges.Count > 0 Then
+        MsgBox BuildUnmappedCOAMessage(unmappedCharges), vbExclamation, "COA Mapping Required"
+    End If
+    ' Also populate ETL_FinPrePayments (reuse open report workbook for speed)
+    Call PopulateETL_FinPrePayments(lastTargetRow - targetHeaderRow, srcWb, srcWs, headerRow, colUnit, colName, colCharge, colBalance, coaDict, srcCache)
+    srcWb.Close SaveChanges:=False
+    Application.ScreenUpdating = oldScreenUpdating
+    Application.Calculation = oldCalculation
+    Application.EnableEvents = oldEnableEvents
+    Application.Interactive = True
+    Exit Sub
+ErrHandler:
+    Application.ScreenUpdating = oldScreenUpdating
+    Application.Calculation = oldCalculation
+    Application.EnableEvents = oldEnableEvents
+    Application.Interactive = True
+    Application.DisplayAlerts = True
+    On Error Resume Next
+    If Not srcWb Is Nothing Then srcWb.Close SaveChanges:=False
+    MsgBox "Error: " & Err.Description, vbCritical
+End Sub
+' =============================================================================
+' Populate ETL_FinPrePayments from same AR Aging Report.
+' All prepayment rows (charge matches COA, Is Suspense = "Yes" or "No") -> ETL_FinPrePayments.
+' - Is Suspense = "No" -> Notes = "Prepay Beginning Balance"
+' - Is Suspense = "Yes" -> Notes = ":HAP - [Voyager Charge Code] - Prepayment to Suspense"
+' =============================================================================
+Public Sub PopulateETL_FinPrePayments(Optional ByVal chargeCount As Long = -1, _
+    Optional ByRef reuseSrcWb As Workbook = Nothing, _
+    Optional ByRef reuseSrcWs As Worksheet = Nothing, _
+    Optional ByVal reuseHeaderRow As Long = 0, _
+    Optional ByVal reuseColUnit As Long = 0, _
+    Optional ByVal reuseColName As Long = 0, _
+    Optional ByVal reuseColCharge As Long = 0, _
+    Optional ByVal reuseColBalance As Long = 0, _
+    Optional ByRef reuseCoaDict As Object = Nothing, _
+    Optional ByRef reuseSrcCache As Object = Nothing)
+    Dim wb As Workbook
+    Dim wsChg As Worksheet, wsCOA As Worksheet, wsTarget As Worksheet
+    Dim reportPath As String, propCode As String, goLiveDate As Date
+    Dim lastRow As Long, r As Long, trannum As Long
+    Dim srcWb As Workbook
+    Dim srcWs As Worksheet
+    Dim headerRow As Long, colUnit As Long, colName As Long, colCharge As Long, colBalance As Long
+    Dim unitCode As String, residentName As String, chargeCode As String, amountVal As Variant
+    Dim dtDayBefore As Date, dtPostMonth As Date
+    Dim personVal As String, mappingUnit As String, mappingName As String, mappingCharge As String, mappingAmount As String
+    Dim lastTargetRow As Long, nr As Long, s As Long
+    Dim personPrefix As String
+    Dim foundSheet As Boolean
+    Dim targetHeaderRow As Long
+    Dim lastUnitCode As String, lastResidentName As String
+    Dim amountDbl As Double
+    Dim suspenseStatus As String
+    Dim prepayNotes As String
+    Dim coaFirstRow As Long, coaLastRow As Long
+    Dim colCoaSource As Long, colCoaVoyager As Long, colCoaSubsidy As Long, colCoaSuspense As Long
+    Dim coaDict As Object
+    Dim colPId As Long, colPProperty As Long, colPDate As Long, colPAmount As Long, colPPostMonth As Long
+    Dim colPPerson As Long, colPNotes As Long, colPCheck As Long, colPAutoApply As Long
+    Dim voyagerCode As String, isSubsidy As Boolean, foundInCOA As Boolean
+    Dim reuseSource As Boolean
+    Dim oldScreenUpdating As Boolean, oldCalculation As XlCalculation, oldEnableEvents As Boolean
+    Dim openedHere As Boolean
+    Dim srcCache As Object
+    Dim outCount As Long, maxOut As Long, o As Long
+    Dim arrPId() As Variant, arrPPerson() As Variant, arrPAmt() As Variant, arrPNotes() As Variant
+    Dim skipFastMode As Boolean
+    On Error GoTo ErrHandlerPrePay
+    Set wb = ThisWorkbook
+    reuseSource = Not (reuseSrcWb Is Nothing)
+    openedHere = False
+    skipFastMode = reuseSource And Not Application.ScreenUpdating
+    If Not skipFastMode Then
+        oldScreenUpdating = Application.ScreenUpdating
+        oldCalculation = Application.Calculation
+        oldEnableEvents = Application.EnableEvents
+    End If
+    Set wsChg = wb.Sheets(CHGPREPAY_SHEET)
+    reportPath = Trim(wsChg.Range("C8").Value)
+    If Len(reportPath) = 0 Then MsgBox "Invalid or missing report path.", vbExclamation: Exit Sub
+    If Dir(reportPath, vbDirectory) = "" And Dir(reportPath) = "" Then MsgBox "Invalid or missing report path.", vbExclamation: Exit Sub
+    propCode = Trim(wsChg.Range("C12").Value)
+    If Len(propCode) = 0 Then MsgBox "Missing Property Code.", vbExclamation: Exit Sub
+    If Not IsDate(wsChg.Range("C16").Value) Then MsgBox "Missing Go Live Date.", vbExclamation: Exit Sub
+    goLiveDate = CDate(wsChg.Range("C16").Value)
+    personPrefix = ""
+    On Error Resume Next
+    personPrefix = Trim(wsChg.Range("P17").Value)
+    On Error GoTo ErrHandlerPrePay
+    mappingUnit = Trim(wsChg.Range("P9").Value)
+    mappingName = Trim(wsChg.Range("P10").Value)
+    mappingCharge = Trim(wsChg.Range("P11").Value)
+    mappingAmount = Trim(wsChg.Range("P12").Value)
+    If Len(mappingUnit) = 0 Or Len(mappingName) = 0 Or Len(mappingCharge) = 0 Or Len(mappingAmount) = 0 Then
+        MsgBox "Column mapping on ChgPrepay (P9:P12) is incomplete.", vbExclamation
+        Exit Sub
+    End If
+    dtDayBefore = DateAdd("d", -1, goLiveDate)
+    dtPostMonth = DateSerial(Year(goLiveDate), Month(goLiveDate) - 1, 1)
+    If Not InitializeCOAMapping(wb, wsCOA, coaFirstRow, coaLastRow, colCoaSource, colCoaVoyager, colCoaSubsidy, colCoaSuspense) Then
+        MsgBox "Could not find COA Mapping sheet or required columns (Source Charge Code, Voyager Charge Code).", vbExclamation
+        Exit Sub
+    End If
+    If reuseCoaDict Is Nothing Then
+        Set coaDict = BuildCOALookupDict(wsCOA, coaFirstRow, coaLastRow, colCoaSource, colCoaVoyager, colCoaSubsidy, colCoaSuspense)
+    Else
+        Set coaDict = reuseCoaDict
+    End If
+    If Not skipFastMode Then
+        Application.ScreenUpdating = False
+        Application.Calculation = xlCalculationManual
+        Application.EnableEvents = False
+        Application.Interactive = False
+    End If
+    If reuseSource Then
+        Set srcWb = reuseSrcWb
+        Set srcWs = reuseSrcWs
+        headerRow = reuseHeaderRow
+        colUnit = reuseColUnit
+        colName = reuseColName
+        colCharge = reuseColCharge
+        colBalance = reuseColBalance
+    Else
+        Application.DisplayAlerts = False
+        Set srcWb = Workbooks.Open(reportPath, ReadOnly:=True, UpdateLinks:=0)
+        openedHere = True
+        Application.DisplayAlerts = True
+        foundSheet = False
+        For s = 1 To srcWb.Sheets.Count
+            Set srcWs = srcWb.Sheets(s)
+            If FindSourceHeaders(srcWs, mappingUnit, mappingName, mappingCharge, mappingAmount, headerRow, colUnit, colName, colCharge, colBalance) Then
+                foundSheet = True
+                Exit For
+            End If
+        Next s
+        If Not foundSheet Then
+            srcWb.Close SaveChanges:=False
+            Application.ScreenUpdating = oldScreenUpdating
+            Application.Calculation = oldCalculation
+            Application.EnableEvents = oldEnableEvents
+            MsgBox "Could not find required column headers in the source report.", vbExclamation
+            Exit Sub
+        End If
+    End If
+    ' Find PrePayments sheet (may be named "ETL_FinPrePayments" or "FinPrePayments")
+    Set wsTarget = Nothing
+    On Error Resume Next
+    Set wsTarget = wb.Sheets(TARGET_SHEET_PREPAY)
+    If wsTarget Is Nothing Then Set wsTarget = wb.Sheets("FinPrePayments")
+    On Error GoTo ErrHandlerPrePay
+    If wsTarget Is Nothing Then
+        If openedHere Then srcWb.Close SaveChanges:=False
+        Application.ScreenUpdating = oldScreenUpdating
+        Application.Calculation = oldCalculation
+        Application.EnableEvents = oldEnableEvents
+        MsgBox "Sheet ""ETL_FinPrePayments"" or ""FinPrePayments"" not found in this workbook.", vbExclamation
+        Exit Sub
+    End If
+    wsTarget.Visible = xlSheetVisible
+    targetHeaderRow = FindTargetHeaderRowPrePay(wsTarget)
+    If targetHeaderRow <= 0 Then
+        If openedHere Then srcWb.Close SaveChanges:=False
+        Application.ScreenUpdating = oldScreenUpdating
+        Application.Calculation = oldCalculation
+        Application.EnableEvents = oldEnableEvents
+        MsgBox "Could not find header row on PrePayments sheet (looking for ""Id"" in row 2).", vbExclamation
+        Exit Sub
+    End If
+    ClearTargetFromRow3 wsTarget, targetHeaderRow
+    colPId = ResolveColIndex(wsTarget, targetHeaderRow, "Id")
+    colPProperty = ResolveColIndex(wsTarget, targetHeaderRow, "Property_Code", "PROPERTY")
+    colPDate = ResolveColIndex(wsTarget, targetHeaderRow, "Date")
+    colPAmount = ResolveColIndex(wsTarget, targetHeaderRow, "Amount")
+    colPPostMonth = ResolveColIndex(wsTarget, targetHeaderRow, "POSTMONTH")
+    colPPerson = ResolveColIndex(wsTarget, targetHeaderRow, "Ext_Ref_Person_Id", "PERSON")
+    colPNotes = ResolveColIndex(wsTarget, targetHeaderRow, "Notes")
+    colPCheck = ResolveColIndex(wsTarget, targetHeaderRow, "CheckNumber")
+    colPAutoApply = ResolveColIndex(wsTarget, targetHeaderRow, "IsAutoApply")
+    lastTargetRow = targetHeaderRow
+    trannum = 1
+    lastUnitCode = "": lastResidentName = ""
+    lastRow = GetLastSourceRow(srcWs, headerRow, colUnit, colName, colCharge, colBalance)
+    If reuseSrcCache Is Nothing Then
+        Set srcCache = BuildSourceColumnCache(srcWs, headerRow + 1, lastRow, colUnit, colName, colCharge, colBalance)
+    Else
+        Set srcCache = reuseSrcCache
+    End If
+    maxOut = 64
+    ReDim arrPId(1 To maxOut)
+    ReDim arrPPerson(1 To maxOut)
+    ReDim arrPAmt(1 To maxOut)
+    ReDim arrPNotes(1 To maxOut)
+    outCount = 0
+    For r = headerRow + 1 To lastRow
+        If IsTotalRow(srcWs, r, colName, colUnit) Then GoTo NextRowPrePay
+        unitCode = Trim(CacheText(srcCache, r, "U"))
+        residentName = Trim(CacheText(srcCache, r, "N"))
+        chargeCode = NormalizeChargeKey(CacheText(srcCache, r, "C"))
+        amountVal = CacheValue(srcCache, r, "B")
+        unitCode = Replace(unitCode, Chr(160), " "): residentName = Replace(residentName, Chr(160), " ")
+        Do While InStr(residentName, "  ") > 0: residentName = Replace(residentName, "  ", " "): Loop
+        Do While InStr(unitCode, "  ") > 0: unitCode = Replace(unitCode, "  ", " "): Loop
+        residentName = Trim(residentName): unitCode = Trim(unitCode)
+        residentName = StripBracketData(residentName)
+        If IsReportBannerRow(unitCode, residentName) Then GoTo NextRowPrePay
+        If IsSourceHeaderRow(unitCode, residentName, chargeCode, amountVal, mappingUnit, mappingName, mappingCharge, mappingAmount) Then GoTo NextRowPrePay
+        If Len(chargeCode) = 0 Then GoTo NextRowPrePay
+        ' Track apartment/resident from source before COA filter. Prior lines for the same
+        ' unit (e.g. Rent) are skipped for prepay but must still set context so continuation
+        ' rows (blank unit/name, e.g. Unapplied Payment) inherit the correct tenant.
+        UpdateSourceContext unitCode, residentName, lastUnitCode, lastResidentName
+        suspenseStatus = ""
+        LookupCOAFromDict chargeCode, coaDict, foundInCOA, voyagerCode, isSubsidy, suspenseStatus
+        If Not foundInCOA Or Len(suspenseStatus) = 0 Then GoTo NextRowPrePay
+        ResolveUnitAndResident unitCode, residentName, lastUnitCode, lastResidentName
+        If IsNumeric(amountVal) Then
+            amountDbl = CDbl(amountVal)
+        ElseIf VarType(amountVal) = vbString And IsStringAmount(CStr(amountVal)) Then
+            amountDbl = ParseAmount(CStr(amountVal))
+        Else
+            amountDbl = 0
+        End If
+        amountDbl = Abs(amountDbl)
+        If amountDbl = 0 Then GoTo NextRowPrePay
+        ' Build PERSON from source context (unit/name carry-forward), not from prior output row
+        personVal = personPrefix & ProcessPersonName(unitCode, residentName)
+        If UCase(Replace(Trim(personVal), " ", "")) = "APTNBRNAME" Or UCase(Replace(Trim(personVal), " ", "")) = "APTNAME" Then GoTo NextRowPrePay
+        If suspenseStatus = "Yes" Then
+            prepayNotes = ":HAP - " & Trim(voyagerCode) & " - Prepayment to Suspense"
+        Else
+            prepayNotes = "Prepay Beginning Balance"
+        End If
+        outCount = outCount + 1
+        If outCount > UBound(arrPId) Then
+            maxOut = UBound(arrPId) + 256
+            ReDim Preserve arrPId(1 To maxOut)
+            ReDim Preserve arrPPerson(1 To maxOut)
+            ReDim Preserve arrPAmt(1 To maxOut)
+            ReDim Preserve arrPNotes(1 To maxOut)
+        End If
+        o = outCount
+        arrPId(o) = trannum
+        If colPPerson > 0 Then arrPPerson(o) = Common.AlphanumericOnly(personVal)
+        If colPAmount > 0 Then arrPAmt(o) = amountDbl
+        If colPNotes > 0 Then arrPNotes(o) = prepayNotes
+        trannum = trannum + 1
+NextRowPrePay:
+    Next r
+    If outCount > 0 Then
+        Call WritePrepayOutput(wsTarget, targetHeaderRow, outCount, propCode, dtDayBefore, dtPostMonth, _
+            colPId, colPProperty, colPDate, colPAmount, colPPostMonth, colPPerson, colPNotes, colPCheck, colPAutoApply, _
+            arrPId, arrPPerson, arrPAmt, arrPNotes)
+        lastTargetRow = targetHeaderRow + outCount
+    End If
+    If openedHere Then srcWb.Close SaveChanges:=False
+    If Not skipFastMode Then
+        Application.ScreenUpdating = oldScreenUpdating
+        Application.Calculation = oldCalculation
+        Application.EnableEvents = oldEnableEvents
+        Application.Interactive = True
+    End If
+    If chargeCount >= 0 Then
+        MsgBox "FinCharges and FinPrePayments ETL populated successfully.", vbInformation
+    Else
+        MsgBox "FinPrePayments ETL populated successfully.", vbInformation
+    End If
+    Exit Sub
+ErrHandlerPrePay:
+    If Not skipFastMode Then
+        Application.ScreenUpdating = oldScreenUpdating
+        Application.Calculation = oldCalculation
+        Application.EnableEvents = oldEnableEvents
+        Application.Interactive = True
+    End If
+    Application.DisplayAlerts = True
+    On Error Resume Next
+    If openedHere Then
+        If Not srcWb Is Nothing Then srcWb.Close SaveChanges:=False
+    End If
+    MsgBox "Error: " & Err.Description, vbCritical
+End Sub
+' Find header row on ETL_FinPrePayments (look for "Id")
+Private Function FindTargetHeaderRowPrePay(ws As Worksheet) As Long
+    Dim r As Long, c As Long, lastCol As Long, v As String
+    For r = 1 To MAX_TARGET_HEADER_SEARCH_ROWS
+        On Error Resume Next
+        lastCol = ws.Cells(r, ws.Columns.Count).End(xlToLeft).Column
+        On Error GoTo 0
+        If lastCol < 1 Then lastCol = 200
+        If lastCol > 300 Then lastCol = 300
+        For c = 1 To lastCol
+            v = Trim(CStr(ws.Cells(r, c).Value))
+            If UCase(v) = "ID" Then
+                FindTargetHeaderRowPrePay = r
+                Exit Function
+            End If
+        Next c
+    Next r
+    FindTargetHeaderRowPrePay = 0
+End Function
+' Find header row and column indices; headers may be on different rows (e.g. Apt in row 20, Nbr in row 22)
+' and in merged cells (e.g. Name in C22:D22, Balance in AE22:AF22). Find each header independently.
+Private Function FindSourceHeaders( _
+    ByVal ws As Worksheet, _
+    ByVal mapUnit As String, _
+    ByVal mapName As String, _
+    ByVal mapCharge As String, _
+    ByVal mapAmount As String, _
+    ByRef outHeaderRow As Long, _
+    ByRef outColUnit As Long, _
+    ByRef outColName As Long, _
+    ByRef outColCharge As Long, _
+    ByRef outColBalance As Long) As Boolean
+    Dim lastCol As Long, startRow As Long, c As Long, rr As Long
+    Dim combined As String, n As String
+    Dim rowUnit As Long, rowName As Long, rowCharge As Long, rowBalance As Long
+    Dim nUnit As String, nName As String, nCharge As String, nAmount As String
+    outHeaderRow = 0
+    outColUnit = 0: outColName = 0: outColCharge = 0: outColBalance = 0
+    rowUnit = 0: rowName = 0: rowCharge = 0: rowBalance = 0
+    nUnit = NormHeader(mapUnit): nName = NormHeader(mapName)
+    nCharge = NormHeader(mapCharge): nAmount = NormHeader(mapAmount)
+    ' Use fixed wide range so we always find Balance (col 13+) regardless of UsedRange
+    lastCol = 150
+    If lastCol > MAX_COLS Then lastCol = MAX_COLS
+    ' Search every row and column; find each of the four headers independently (they can be on different rows)
+    For startRow = 1 To MAX_HEADER_SEARCH_ROWS
+        For c = 1 To lastCol
+            ' Single cell (merged or multi-line)
+            combined = GetCellOrMergeValue(ws, startRow, c)
+            n = NormHeader(combined)
+            If Len(n) > 0 Then
+                If n = nUnit And outColUnit = 0 Then outColUnit = c: rowUnit = startRow
+                If n = nName And outColName = 0 Then outColName = c: rowName = startRow
+                If n = nCharge And outColCharge = 0 Then outColCharge = c: rowCharge = startRow
+                If n = nAmount And outColBalance = 0 Then outColBalance = c: rowBalance = startRow
+            End If
+            ' Same column, 2 to 5 consecutive rows (e.g. "Receivable" + "Type")
+            For rr = 1 To MAX_HEADER_ROWS_SPAN - 1
+                If startRow + rr <= MAX_HEADER_SEARCH_ROWS Then
+                    combined = GetHeaderSpanRows(ws, startRow, c, rr + 1)
+                    n = NormHeader(combined)
+                    If Len(n) > 0 Then
+                        If n = nUnit And outColUnit = 0 Then outColUnit = c: rowUnit = startRow + rr
+                        If n = nName And outColName = 0 Then outColName = c: rowName = startRow + rr
+                        If n = nCharge And outColCharge = 0 Then outColCharge = c: rowCharge = startRow + rr
+                        If n = nAmount And outColBalance = 0 Then outColBalance = c: rowBalance = startRow + rr
+                    End If
+                End If
+            Next rr
+            ' Same column with gap (e.g. "Apt" in row 20, "Nbr" in row 22, row 21 empty or other)
+            For rr = 2 To MAX_HEADER_ROWS_SPAN
+                If startRow + rr <= MAX_HEADER_SEARCH_ROWS Then
+                    combined = GetCellOrMergeValue(ws, startRow, c) & " " & GetCellOrMergeValue(ws, startRow + rr, c)
+                    n = NormHeader(Trim(combined))
+                    If Len(n) > 0 Then
+                        If n = nUnit And outColUnit = 0 Then outColUnit = c: rowUnit = startRow + rr
+                        If n = nName And outColName = 0 Then outColName = c: rowName = startRow + rr
+                        If n = nCharge And outColCharge = 0 Then outColCharge = c: rowCharge = startRow + rr
+                        If n = nAmount And outColBalance = 0 Then outColBalance = c: rowBalance = startRow + rr
+                    End If
+                End If
+            Next rr
+            ' Adjacent columns same row (e.g. "Apt" in A, "Nbr" in B)
+            If c < lastCol Then
+                combined = GetCellOrMergeValue(ws, startRow, c) & " " & GetCellOrMergeValue(ws, startRow, c + 1)
+                n = NormHeader(combined)
+                If Len(n) > 0 Then
+                    If n = nUnit And outColUnit = 0 Then outColUnit = c: rowUnit = startRow
+                    If n = nName And outColName = 0 Then outColName = c: rowName = startRow
+                    If n = nCharge And outColCharge = 0 Then outColCharge = c: rowCharge = startRow
+                    If n = nAmount And outColBalance = 0 Then outColBalance = c: rowBalance = startRow
+                End If
+                ' Adjacent columns over 2-3 rows
+                For rr = 1 To 2
+                    If startRow + rr <= MAX_HEADER_SEARCH_ROWS Then
+                        combined = GetHeaderSpanRows(ws, startRow, c, rr + 1) & " " & GetHeaderSpanRows(ws, startRow, c + 1, rr + 1)
+                        n = NormHeader(combined)
+                        If Len(n) > 0 Then
+                            If n = nUnit And outColUnit = 0 Then outColUnit = c: rowUnit = startRow + rr
+                            If n = nName And outColName = 0 Then outColName = c: rowName = startRow + rr
+                            If n = nCharge And outColCharge = 0 Then outColCharge = c: rowCharge = startRow + rr
+                            If n = nAmount And outColBalance = 0 Then outColBalance = c: rowBalance = startRow + rr
+                        End If
+                    End If
+                Next rr
+            End If
+            ' Exit as soon as all four headers are found
+            If outColUnit > 0 And outColName > 0 And outColCharge > 0 And outColBalance > 0 Then
+                outHeaderRow = rowUnit
+                If rowName > outHeaderRow Then outHeaderRow = rowName
+                If rowCharge > outHeaderRow Then outHeaderRow = rowCharge
+                If rowBalance > outHeaderRow Then outHeaderRow = rowBalance
+                FindSourceHeaders = True
+                Exit Function
+            End If
+        Next c
+    Next startRow
+    FindSourceHeaders = False
+End Function
+' Read a column only when this cell owns the value (avoids wide merge bleed from banner/title rows).
+Private Function GetLastSourceRow(ws As Worksheet, ByVal headerRow As Long, _
+    ByVal colUnit As Long, ByVal colName As Long, ByVal colCharge As Long, ByVal colBalance As Long) As Long
+    Dim lastRow As Long
+    Dim r As Long
+    lastRow = headerRow
+    If colUnit > 0 Then r = ws.Cells(ws.Rows.Count, colUnit).End(xlUp).Row: If r > lastRow Then lastRow = r
+    If colName > 0 Then r = ws.Cells(ws.Rows.Count, colName).End(xlUp).Row: If r > lastRow Then lastRow = r
+    If colCharge > 0 Then r = ws.Cells(ws.Rows.Count, colCharge).End(xlUp).Row: If r > lastRow Then lastRow = r
+    If colBalance > 0 Then r = ws.Cells(ws.Rows.Count, colBalance).End(xlUp).Row: If r > lastRow Then lastRow = r
+    GetLastSourceRow = lastRow
+End Function
+' Pre-read source columns once (shared by FinCharges and FinPrePayments).
+Private Function BuildSourceColumnCache(ws As Worksheet, ByVal firstRow As Long, ByVal lastRow As Long, _
+    ByVal colUnit As Long, ByVal colName As Long, ByVal colCharge As Long, ByVal colBalance As Long) As Object
+    Dim cache As Object
+    Dim r As Long
+    Set cache = CreateObject("Scripting.Dictionary")
+    cache.CompareMode = 1
+    For r = firstRow To lastRow
+        cache(CStr(r) & "|U") = GetOwnedColumnText(ws, r, colUnit)
+        cache(CStr(r) & "|N") = GetOwnedColumnText(ws, r, colName)
+        cache(CStr(r) & "|C") = GetOwnedColumnText(ws, r, colCharge)
+        cache(CStr(r) & "|B") = GetOwnedColumnValue(ws, r, colBalance)
+    Next r
+    Set BuildSourceColumnCache = cache
+End Function
+Private Function CacheText(cache As Object, ByVal rowNum As Long, ByVal suffix As String) As String
+    Dim k As String
+    k = CStr(rowNum) & "|" & suffix
+    If Not cache Is Nothing Then
+        If cache.Exists(k) Then CacheText = CStr(cache(k))
+    End If
+End Function
+Private Function CacheValue(cache As Object, ByVal rowNum As Long, ByVal suffix As String) As Variant
+    Dim k As String
+    k = CStr(rowNum) & "|" & suffix
+    If Not cache Is Nothing Then
+        If cache.Exists(k) Then CacheValue = cache(k)
+    End If
+End Function
+Private Sub WriteArrayToColumn(ws As Worksheet, ByVal startRow As Long, ByVal colNum As Long, _
+    ByVal rowCount As Long, ByRef arr() As Variant)
+    Dim data() As Variant
+    Dim i As Long
+    If colNum <= 0 Or rowCount <= 0 Then Exit Sub
+    ReDim data(1 To rowCount, 1 To 1)
+    For i = 1 To rowCount
+        data(i, 1) = arr(i)
+    Next i
+    ws.Cells(startRow, colNum).Resize(rowCount, 1).Value2 = data
+End Sub
+Private Sub WriteFinChargesOutput(ws As Worksheet, ByVal headerRow As Long, ByVal rowCount As Long, _
+    ByVal propCode As String, ByVal dtPostMonth As Date, ByVal dtDayBefore As Date, _
+    ByVal colTrannum As Long, ByVal colProperty As Long, ByVal colPerson As Long, ByVal colOffset As Long, _
+    ByVal colAmount As Long, ByVal colDate As Long, ByVal colPostMonth As Long, ByVal colNotes As Long, ByVal colRef As Long, _
+    ByRef arrTran() As Variant, ByRef arrPerson() As Variant, ByRef arrOffset() As Variant, _
+    ByRef arrAmt() As Variant, ByRef arrDate() As Variant, ByRef arrRef() As Variant)
+    Dim startRow As Long
+    startRow = headerRow + 1
+    Call WriteArrayToColumn(ws, startRow, colTrannum, rowCount, arrTran)
+    Call WriteArrayToColumn(ws, startRow, colPerson, rowCount, arrPerson)
+    Call WriteArrayToColumn(ws, startRow, colOffset, rowCount, arrOffset)
+    Call WriteArrayToColumn(ws, startRow, colAmount, rowCount, arrAmt)
+    Call WriteArrayToColumn(ws, startRow, colDate, rowCount, arrDate)
+    Call WriteArrayToColumn(ws, startRow, colRef, rowCount, arrRef)
+    If colProperty > 0 Then ws.Range(ws.Cells(startRow, colProperty), ws.Cells(startRow + rowCount - 1, colProperty)).Value2 = propCode
+    If colPostMonth > 0 Then ws.Range(ws.Cells(startRow, colPostMonth), ws.Cells(startRow + rowCount - 1, colPostMonth)).Value2 = dtPostMonth
+    If colNotes > 0 Then ws.Range(ws.Cells(startRow, colNotes), ws.Cells(startRow + rowCount - 1, colNotes)).Value2 = "BEGINNING BALANCE"
+End Sub
+Private Sub WritePrepayOutput(ws As Worksheet, ByVal headerRow As Long, ByVal rowCount As Long, _
+    ByVal propCode As String, ByVal dtDayBefore As Date, ByVal dtPostMonth As Date, _
+    ByVal colId As Long, ByVal colProperty As Long, ByVal colDate As Long, ByVal colAmount As Long, _
+    ByVal colPostMonth As Long, ByVal colPerson As Long, ByVal colNotes As Long, ByVal colCheck As Long, ByVal colAutoApply As Long, _
+    ByRef arrId() As Variant, ByRef arrPerson() As Variant, ByRef arrAmt() As Variant, ByRef arrNotes() As Variant)
+    Dim startRow As Long
+    startRow = headerRow + 1
+    Call WriteArrayToColumn(ws, startRow, colId, rowCount, arrId)
+    Call WriteArrayToColumn(ws, startRow, colPerson, rowCount, arrPerson)
+    Call WriteArrayToColumn(ws, startRow, colAmount, rowCount, arrAmt)
+    Call WriteArrayToColumn(ws, startRow, colNotes, rowCount, arrNotes)
+    If colProperty > 0 Then ws.Range(ws.Cells(startRow, colProperty), ws.Cells(startRow + rowCount - 1, colProperty)).Value2 = propCode
+    If colDate > 0 Then ws.Range(ws.Cells(startRow, colDate), ws.Cells(startRow + rowCount - 1, colDate)).Value2 = dtDayBefore
+    If colPostMonth > 0 Then ws.Range(ws.Cells(startRow, colPostMonth), ws.Cells(startRow + rowCount - 1, colPostMonth)).Value2 = dtPostMonth
+    If colCheck > 0 Then ws.Range(ws.Cells(startRow, colCheck), ws.Cells(startRow + rowCount - 1, colCheck)).Value2 = "PREPAY"
+    If colAutoApply > 0 Then ws.Range(ws.Cells(startRow, colAutoApply), ws.Cells(startRow + rowCount - 1, colAutoApply)).Value2 = "0"
+End Sub
+Private Sub ApplyYellowRows(ws As Worksheet, yellowRows As Collection)
+    Dim i As Long
+    Dim r As Long
+    If yellowRows Is Nothing Then Exit Sub
+    For i = 1 To yellowRows.Count
+        r = CLng(yellowRows(i))
+        ws.Rows(r).Interior.Color = RGB(255, 192, 0)
+    Next i
+End Sub
+Private Function GetOwnedColumnText(ws As Worksheet, rowNum As Long, colNum As Long) As String
+    Dim rng As Range
+    Dim v As String
+    If colNum <= 0 Then Exit Function
+    Set rng = ws.Cells(rowNum, colNum)
+    On Error Resume Next
+    If rng.MergeCells Then
+        If rng.MergeArea.Column <> colNum Then
+            GetOwnedColumnText = ""
+            Exit Function
+        End If
+    End If
+    On Error GoTo 0
+    v = CStr(rng.Value)
+    If Len(Trim(v)) = 0 Then v = CStr(rng.Text)
+    v = Replace(Replace(Replace(Replace(Replace(v, vbLf, " "), vbCr, " "), vbCrLf, " "), vbTab, " "), Chr(160), " ")
+    Do While InStr(v, "  ") > 0: v = Replace(v, "  ", " "): Loop
+    GetOwnedColumnText = Trim(v)
+End Function
+Private Function GetOwnedColumnValue(ws As Worksheet, rowNum As Long, colNum As Long) As Variant
+    Dim rng As Range
+    If colNum <= 0 Then GetOwnedColumnValue = "": Exit Function
+    Set rng = ws.Cells(rowNum, colNum)
+    On Error Resume Next
+    If rng.MergeCells Then
+        If rng.MergeArea.Column <> colNum Then
+            GetOwnedColumnValue = ""
+            Exit Function
+        End If
+    End If
+    On Error GoTo 0
+    GetOwnedColumnValue = rng.Value
+End Function
+' Property title / page-break rows (e.g. "Oakland Station (0372) continued...").
+Private Function IsReportBannerRow(ByVal unitCode As String, ByVal residentName As String) As Boolean
+    If InStr(1, unitCode, "continued", vbTextCompare) > 0 Then IsReportBannerRow = True: Exit Function
+    If InStr(1, residentName, "continued", vbTextCompare) > 0 Then IsReportBannerRow = True: Exit Function
+    If Len(Trim(residentName)) = 0 And Len(Trim(unitCode)) > 0 Then
+        If InStr(1, unitCode, ",", vbBinaryCompare) = 0 Then
+            If InStr(1, unitCode, "(", vbBinaryCompare) > 0 And InStr(1, unitCode, ")", vbBinaryCompare) > 0 Then
+                IsReportBannerRow = True
+            End If
+        End If
+    End If
+End Function
+' Get cell value: if merged, use top-left of merge area; normalize line breaks to space
+Private Function GetCellOrMergeValue(ws As Worksheet, rowNum As Long, colNum As Long) As String
+    Dim rng As Range, v As String
+    v = CStr(ws.Cells(rowNum, colNum).Value)
+    On Error Resume Next
+    Set rng = ws.Cells(rowNum, colNum)
+    If Not rng Is Nothing And rng.MergeCells Then
+        v = CStr(rng.MergeArea.Cells(1, 1).Value)
+    End If
+    On Error GoTo 0
+    v = Replace(Replace(Replace(Replace(Replace(v, vbLf, " "), vbCr, " "), vbCrLf, " "), vbTab, " "), Chr(160), " ")
+    Do While InStr(v, "  ") > 0: v = Replace(v, "  ", " "): Loop
+    GetCellOrMergeValue = Trim(v)
+End Function
+' Combine up to numRows in same column (for split headers across rows)
+Private Function GetHeaderSpanRows(ws As Worksheet, startRow As Long, col As Long, numRows As Long) As String
+    Dim i As Long, s As String, v As String
+    s = ""
+    For i = 0 To numRows - 1
+        v = GetCellOrMergeValue(ws, startRow + i, col)
+        If Len(v) > 0 Then s = s & " " & v
+    Next i
+    GetHeaderSpanRows = Trim(s)
+End Function
+Private Function NormHeader(s As String) As String
+    Dim i As Long, c As String, out As String, ascC As Long
+    If Len(s) = 0 Then NormHeader = "": Exit Function
+    s = Replace(s, Chr(160), " ")
+    Do While InStr(s, "  ") > 0: s = Replace(s, "  ", " "): Loop
+    s = Trim(s)
+    out = ""
+    For i = 1 To Len(s)
+        c = Mid(s, i, 1)
+        ascC = Asc(c)
+        If (ascC >= 65 And ascC <= 90) Or (ascC >= 97 And ascC <= 122) Or (ascC >= 48 And ascC <= 57) Then
+            out = out & UCase(c)
+        End If
+    Next i
+    NormHeader = out
+End Function
+' Remove data in brackets from P10 resident name (e.g. "Anderson, William (253631)" -> "Anderson, William")
+Private Function StripBracketData(ByVal s As String) As String
+    Dim posOpen As Long, posClose As Long
+    s = Trim(s)
+    posOpen = InStr(1, s, "(", vbBinaryCompare)
+    If posOpen > 0 Then
+        posClose = InStr(posOpen, s, ")", vbBinaryCompare)
+        If posClose > 0 Then
+            StripBracketData = Trim(Left(s, posOpen - 1))
+            If posClose < Len(s) Then StripBracketData = StripBracketData & Trim(Mid(s, posClose + 1))
+            Exit Function
+        End If
+    End If
+    StripBracketData = s
+End Function
+Private Function GetCellValue(ws As Worksheet, rowNum As Long, colNum As Long) As Variant
+    If colNum <= 0 Then GetCellValue = "": Exit Function
+    GetCellValue = ws.Cells(rowNum, colNum).Value
+End Function
+' Update running tenant context from a source row (before COA/export filters).
+' Name-only rows (no apt, e.g. applicants) clear lastUnitCode so a prior apt is not reused.
+Private Sub UpdateSourceContext(ByVal unitCode As String, ByVal residentName As String, _
+    ByRef lastUnitCode As String, ByRef lastResidentName As String)
+    If Len(unitCode) > 0 Then lastUnitCode = unitCode
+    If Len(residentName) > 0 Then
+        lastResidentName = residentName
+        If Len(unitCode) = 0 Then lastUnitCode = ""
+    End If
+End Sub
+' Resolve unit/name for export. Only continuation rows (both blank) inherit prior context.
+Private Sub ResolveUnitAndResident(ByRef unitCode As String, ByRef residentName As String, _
+    ByVal lastUnitCode As String, ByVal lastResidentName As String)
+    If Len(unitCode) = 0 And Len(residentName) = 0 Then
+        If Len(lastUnitCode) > 0 Then unitCode = lastUnitCode
+        If Len(lastResidentName) > 0 Then residentName = lastResidentName
+    End If
+End Sub
+Private Function IsTotalRow(ws As Worksheet, rowNum As Long, colName As Long, Optional colUnit As Long = 0) As Boolean
+    Dim v As String
+    Dim c As Long
+    ' Apt totals usually appear in column D (e.g. "Apt: 220 Total:")
+    v = Trim(CStr(ws.Cells(rowNum, 4).Value))
+    If Len(v) > 0 Then
+        If InStr(1, v, "Total:", vbTextCompare) > 0 And InStr(1, v, "Apt:", vbTextCompare) > 0 Then
+            IsTotalRow = True
+            Exit Function
+        End If
+    End If
+    ' Fallback: scan early columns
+    For c = 1 To 8
+        v = Trim(CStr(ws.Cells(rowNum, c).Value))
+        If Len(v) > 0 Then
+            If InStr(1, v, "Total:", vbTextCompare) > 0 And InStr(1, v, "Apt:", vbTextCompare) > 0 Then
+                IsTotalRow = True
+                Exit Function
+            End If
+        End If
+    Next c
+    ' Apt totals often appear in name column
+    If colName > 0 Then
+        v = Trim(CStr(ws.Cells(rowNum, colName).Value))
+        If InStr(1, v, "Total", vbTextCompare) > 0 And InStr(1, v, ":", vbBinaryCompare) > 0 Then
+            IsTotalRow = True
+            Exit Function
+        End If
+    End If
+    ' Apt totals may also appear in unit column (e.g. "Apt: 71-092 Total:")
+    If colUnit > 0 Then
+        v = Trim(CStr(ws.Cells(rowNum, colUnit).Value))
+        If InStr(1, v, "Total", vbTextCompare) > 0 And InStr(1, v, ":", vbBinaryCompare) > 0 Then
+            IsTotalRow = True
+            Exit Function
+        End If
+    End If
+    IsTotalRow = False
+End Function
+' True if this source row looks like a header row (do not pull)
+Private Function IsSourceHeaderRow(ByVal unitCode As String, ByVal residentName As String, ByVal chargeCode As String, ByVal amountVal As Variant, _
+    ByVal mapUnit As String, ByVal mapName As String, ByVal mapCharge As String, ByVal mapAmount As String) As Boolean
+    Dim amtStr As String
+    amtStr = Trim(CStr(amountVal))
+    ' Mapping names match
+    If StrComp(chargeCode, mapCharge, vbTextCompare) = 0 Then IsSourceHeaderRow = True: Exit Function
+    If StrComp(residentName, mapName, vbTextCompare) = 0 Then IsSourceHeaderRow = True: Exit Function
+    If StrComp(unitCode, mapUnit, vbTextCompare) = 0 Then IsSourceHeaderRow = True: Exit Function
+    If StrComp(amtStr, mapAmount, vbTextCompare) = 0 Then IsSourceHeaderRow = True: Exit Function
+    ' Unit column header words (split "Apt Nbr" or single)
+    If UCase(unitCode) = "APT" Or UCase(unitCode) = "NBR" Then IsSourceHeaderRow = True: Exit Function
+    If UCase(unitCode) = "LAST" Or UCase(unitCode) = "PAYMENT" Then IsSourceHeaderRow = True: Exit Function
+    ' Name + Unit together (e.g. "Name" with "Apt"/"Nbr")
+    If UCase(Trim(residentName)) = "NAME" And (InStr(1, unitCode, "Apt", vbTextCompare) > 0 Or InStr(1, unitCode, "Nbr", vbTextCompare) > 0) Then IsSourceHeaderRow = True: Exit Function
+    If InStr(1, unitCode, "Name", vbTextCompare) > 0 And InStr(1, unitCode, "Apt", vbTextCompare) > 0 Then IsSourceHeaderRow = True: Exit Function
+    ' Section / continuation / property title rows
+    If InStr(1, unitCode, "continued", vbTextCompare) > 0 Then IsSourceHeaderRow = True: Exit Function
+    If InStr(1, residentName, "continued", vbTextCompare) > 0 Then IsSourceHeaderRow = True: Exit Function
+    If InStr(1, residentName, "Receivable", vbTextCompare) > 0 Then IsSourceHeaderRow = True: Exit Function
+    ' P11 column (charge) header words and report footer/junk rows
+    If InStr(1, chargeCode, "continued", vbTextCompare) > 0 Then IsSourceHeaderRow = True: Exit Function
+    If StrComp(chargeCode, "Total", vbTextCompare) = 0 Then IsSourceHeaderRow = True: Exit Function
+    If StrComp(chargeCode, "GL Account", vbTextCompare) = 0 Then IsSourceHeaderRow = True: Exit Function
+    If IsNumericChargeKey(chargeCode) Then IsSourceHeaderRow = True: Exit Function
+    If StrComp(chargeCode, "Receivable", vbTextCompare) = 0 Then IsSourceHeaderRow = True: Exit Function
+    If StrComp(chargeCode, "Type", vbTextCompare) = 0 Then IsSourceHeaderRow = True: Exit Function
+    If InStr(1, chargeCode, "Receivable", vbTextCompare) > 0 And InStr(1, chargeCode, "Type", vbTextCompare) > 0 Then IsSourceHeaderRow = True: Exit Function
+    If StrComp(chargeCode, "Current", vbTextCompare) = 0 Then IsSourceHeaderRow = True: Exit Function
+    If StrComp(chargeCode, "Over", vbTextCompare) = 0 Then IsSourceHeaderRow = True: Exit Function
+    If StrComp(chargeCode, "Amt", vbTextCompare) = 0 Or StrComp(chargeCode, "Date", vbTextCompare) = 0 Then IsSourceHeaderRow = True: Exit Function
+    If StrComp(chargeCode, "Activ", vbTextCompare) = 0 Or StrComp(chargeCode, "Evicti", vbTextCompare) = 0 Then IsSourceHeaderRow = True: Exit Function
+    ' Balance column header words when read as text (do not skip numeric 30/60/90/120 - could be real amounts)
+    If StrComp(amtStr, "Current", vbTextCompare) = 0 Or StrComp(amtStr, "Over", vbTextCompare) = 0 Then IsSourceHeaderRow = True: Exit Function
+    ' Name column other header words
+    If UCase(Trim(residentName)) = "ACTIV" Or UCase(Trim(residentName)) = "EVICTI" Then IsSourceHeaderRow = True: Exit Function
+    IsSourceHeaderRow = False
+End Function
+Private Function IsNumericChargeKey(ByVal s As String) As Boolean
+    Dim i As Long
+    Dim c As String
+    s = Trim(s)
+    If Len(s) < 5 Then Exit Function
+    For i = 1 To Len(s)
+        c = Mid(s, i, 1)
+        If c < "0" Or c > "9" Then Exit Function
+    Next i
+    IsNumericChargeKey = True
+End Function
+' Normalize charge/receivable type for reliable COA matching (line breaks, NBSP, extra spaces).
+Private Function NormalizeChargeKey(ByVal s As String) As String
+    If IsNull(s) Or IsEmpty(s) Then NormalizeChargeKey = "": Exit Function
+    s = CStr(s)
+    s = Replace(s, Chr(160), " ")
+    s = Replace(Replace(Replace(Replace(s, vbCrLf, " "), vbLf, " "), vbCr, " "), vbTab, " ")
+    Do While InStr(s, "  ") > 0: s = Replace(s, "  ", " "): Loop
+    NormalizeChargeKey = Trim(s)
+End Function
+Private Function COACellText(ws As Worksheet, ByVal rowNum As Long, ByVal colNum As Long) As String
+    COACellText = NormalizeChargeKey(GetCellOrMergeValue(ws, rowNum, colNum))
+End Function
+' Compare report Receivable Type to COA Source Charge Code (exact + alphanumeric fallback).
+Private Function ChargeKeysMatch(ByVal coaSrc As String, ByVal reportCharge As String) As Boolean
+    coaSrc = NormalizeChargeKey(coaSrc)
+    reportCharge = NormalizeChargeKey(reportCharge)
+    If Len(coaSrc) = 0 Or Len(reportCharge) = 0 Then Exit Function
+    If StrComp(coaSrc, reportCharge, vbTextCompare) = 0 Then ChargeKeysMatch = True: Exit Function
+    If NormHeader(coaSrc) = NormHeader(reportCharge) Then ChargeKeysMatch = True
+End Function
+' Build in-memory COA lookup (Source Charge Code -> Voyager|Subsidy|Suspense) for fast row processing.
+Private Function BuildCOALookupDict(wsCOA As Worksheet, ByVal coaFirstRow As Long, ByVal coaLastRow As Long, _
+    ByVal colSource As Long, ByVal colVoyager As Long, ByVal colSubsidy As Long, ByVal colSuspense As Long) As Object
+    Dim dict As Object
+    Dim r As Long
+    Dim src As String, subYes As String, susp As String
+    Set dict = CreateObject("Scripting.Dictionary")
+    dict.CompareMode = 1
+    For r = coaFirstRow To coaLastRow
+        src = COACellText(wsCOA, r, colSource)
+        If Len(src) > 0 And Not dict.Exists(src) Then
+            subYes = ""
+            susp = ""
+            If colSubsidy > 0 Then subYes = UCase(COACellText(wsCOA, r, colSubsidy))
+            If colSuspense > 0 Then susp = COACellText(wsCOA, r, colSuspense)
+            dict.Add src, COACellText(wsCOA, r, colVoyager) & vbTab & subYes & vbTab & susp
+        End If
+    Next r
+    Set BuildCOALookupDict = dict
+End Function
+Private Sub ParseCOADictEntry(ByVal entry As String, ByRef outVoyager As String, ByRef outIsSubsidy As Boolean, ByRef outSuspense As String)
+    Dim parts() As String
+    outVoyager = ""
+    outIsSubsidy = False
+    outSuspense = ""
+    parts = Split(entry, vbTab)
+    If UBound(parts) >= 0 Then outVoyager = parts(0)
+    If UBound(parts) >= 1 Then outIsSubsidy = (parts(1) = "YES")
+    If UBound(parts) >= 2 Then
+        outSuspense = parts(2)
+        If UCase(outSuspense) = "YES" Then outSuspense = "Yes"
+        If UCase(outSuspense) = "NO" Then outSuspense = "No"
+    End If
+End Sub
+Private Sub LookupCOAFromDict(ByVal sourceCode As String, coaDict As Object, _
+    ByRef outFound As Boolean, ByRef outVoyager As String, ByRef outIsSubsidy As Boolean, ByRef outSuspense As String)
+    outFound = False
+    outVoyager = ""
+    outIsSubsidy = False
+    outSuspense = ""
+    sourceCode = NormalizeChargeKey(sourceCode)
+    If Len(sourceCode) = 0 Or coaDict Is Nothing Then Exit Sub
+    If coaDict.Exists(sourceCode) Then
+        ParseCOADictEntry CStr(coaDict(sourceCode)), outVoyager, outIsSubsidy, outSuspense
+        outFound = True
+    End If
+End Sub
+Private Function ResolveColIndex(ws As Worksheet, ByVal headerRow As Long, ParamArray names() As Variant) As Long
+    Dim i As Long
+    Dim v As Long
+    For i = LBound(names) To UBound(names)
+        v = ColIndex(ws, CStr(names(i)), headerRow)
+        If v > 0 Then
+            ResolveColIndex = v
+            Exit Function
+        End If
+    Next i
+    ResolveColIndex = 0
+End Function
+Private Function GetSheetLastDataRow(ws As Worksheet, ByVal headerRow As Long) As Long
+    Dim lastRow As Long
+    Dim r As Long
+    Dim c As Long
+    lastRow = headerRow
+    On Error Resume Next
+    If Not ws.UsedRange Is Nothing Then
+        r = ws.UsedRange.Row + ws.UsedRange.Rows.Count - 1
+        If r > lastRow Then lastRow = r
+    End If
+    On Error GoTo 0
+    For c = 1 To 30
+        r = ws.Cells(ws.Rows.Count, c).End(xlUp).Row
+        If r > lastRow Then lastRow = r
+    Next c
+    GetSheetLastDataRow = lastRow
+End Function
+' Find COA Mapping sheet by tab name or by "Source Charge Code" header row.
+Private Function FindCOAHeaderRow(ws As Worksheet) As Long
+    Dim r As Long, c As Long, lastCol As Long, n As String
+    For r = 1 To 15
+        On Error Resume Next
+        lastCol = ws.Cells(r, ws.Columns.Count).End(xlToLeft).Column
+        On Error GoTo 0
+        If lastCol < 1 Then lastCol = 15
+        If lastCol > 30 Then lastCol = 30
+        For c = 1 To lastCol
+            n = NormHeader(GetCellOrMergeValue(ws, r, c))
+            If n = "SOURCECHARGECODE" Then
+                FindCOAHeaderRow = r
+                Exit Function
+            End If
+        Next c
+    Next r
+    FindCOAHeaderRow = 0
+End Function
+' Resolve COA sheet and column positions from header row (sheet tab: COA Mapping).
+Private Function InitializeCOAMapping(wb As Workbook, ByRef wsCOA As Worksheet, _
+    ByRef coaFirstRow As Long, ByRef coaLastRow As Long, _
+    ByRef colSource As Long, ByRef colVoyager As Long, _
+    ByRef colSubsidy As Long, ByRef colSuspense As Long) As Boolean
+    Dim headerRow As Long
+    Dim c As Long, lastCol As Long, n As String
+    InitializeCOAMapping = False
+    Set wsCOA = Nothing
+    colSource = 0: colVoyager = 0: colSubsidy = 0: colSuspense = 0
+    On Error Resume Next
+    Set wsCOA = wb.Sheets(COA_MAPPING_SHEET)
+    On Error GoTo 0
+    If wsCOA Is Nothing Then Exit Function
+    headerRow = FindCOAHeaderRow(wsCOA)
+    If headerRow <= 0 Then headerRow = 2
+    On Error Resume Next
+    lastCol = wsCOA.Cells(headerRow, wsCOA.Columns.Count).End(xlToLeft).Column
+    On Error GoTo 0
+    If lastCol < 1 Then lastCol = 10
+    For c = 1 To lastCol
+        n = NormHeader(GetCellOrMergeValue(wsCOA, headerRow, c))
+        If n = "SOURCECHARGECODE" Then colSource = c
+        If n = "VOYAGERCHARGECODE" Then colVoyager = c
+        If InStr(n, "SUBSIDY") > 0 And colSubsidy = 0 Then colSubsidy = c
+        If InStr(n, "SUSPENSE") > 0 And colSuspense = 0 Then colSuspense = c
+    Next c
+    ' Standard layout fallback (B=Source, C=Voyager, D=Subsidy, E=Suspense) when headers are merged/unreadable
+    If colSource = 0 And Len(COACellText(wsCOA, headerRow + 1, 2)) > 0 Then colSource = 2
+    If colVoyager = 0 And Len(COACellText(wsCOA, headerRow + 1, 3)) > 0 Then colVoyager = 3
+    If colSubsidy = 0 Then colSubsidy = 4
+    If colSuspense = 0 Then colSuspense = 5
+    If colSource = 0 Or colVoyager = 0 Then Exit Function
+    coaFirstRow = headerRow + 1
+    ' Last row = last row with a non-empty Source Charge Code (ignore formatted blank rows below)
+    coaLastRow = coaFirstRow
+    For c = coaFirstRow To wsCOA.Rows.Count
+        If Len(COACellText(wsCOA, c, colSource)) > 0 Then coaLastRow = c
+    Next c
+    If coaLastRow < coaFirstRow Then Exit Function
+    InitializeCOAMapping = True
+End Function
+' Lookup COA Mapping: match normalized Receivable Type to Source Charge Code; return Voyager Charge Code.
+Private Sub LookupCOAMapping(ByVal sourceCode As String, wsCOA As Worksheet, _
+    ByVal coaFirstRow As Long, ByVal coaLastRow As Long, _
+    ByVal colSource As Long, ByVal colVoyager As Long, ByVal colSubsidy As Long, ByVal colSuspense As Long, _
+    ByRef outFound As Boolean, ByRef outVoyager As String, ByRef outIsSubsidy As Boolean, ByRef outSuspense As String)
+    Dim r As Long
+    Dim src As String, subYes As String
+    outFound = False
+    outVoyager = ""
+    outIsSubsidy = False
+    outSuspense = ""
+    sourceCode = NormalizeChargeKey(sourceCode)
+    If Len(sourceCode) = 0 Or coaLastRow < coaFirstRow Then Exit Sub
+    For r = coaFirstRow To coaLastRow
+        src = COACellText(wsCOA, r, colSource)
+        If Len(src) = 0 Then GoTo NextCOARow
+        If ChargeKeysMatch(src, sourceCode) Then
+            outFound = True
+            outVoyager = COACellText(wsCOA, r, colVoyager)
+            If colSubsidy > 0 Then subYes = UCase(COACellText(wsCOA, r, colSubsidy))
+            If colSuspense > 0 Then outSuspense = COACellText(wsCOA, r, colSuspense)
+            If subYes = "YES" And Len(outSuspense) = 0 Then outIsSubsidy = True
+            If UCase(outSuspense) = "YES" Then outSuspense = "Yes"
+            If UCase(outSuspense) = "NO" Then outSuspense = "No"
+            Exit Sub
+        End If
+NextCOARow:
+    Next r
+End Sub
+' COA Mapping: Source Charge Code -> Voyager Charge Code for OFFSET.
+' Is Subsidy / Is Suspense logic unchanged. Suspense rows excluded from FinCharges.
+Private Function GetVoyagerChargeCode(ByVal sourceCode As String, wsCOA As Worksheet, _
+    ByVal coaFirstRow As Long, ByVal coaLastRow As Long, _
+    ByVal colSource As Long, ByVal colVoyager As Long, ByVal colSubsidy As Long, ByVal colSuspense As Long, _
+    ByRef outIsSubsidy As Boolean, ByRef outExcludeRow As Boolean, ByRef outFoundInCOA As Boolean) As String
+    Dim voyager As String, suspense As String
+    outExcludeRow = False
+    LookupCOAMapping sourceCode, wsCOA, coaFirstRow, coaLastRow, colSource, colVoyager, colSubsidy, colSuspense, outFoundInCOA, voyager, outIsSubsidy, suspense
+    GetVoyagerChargeCode = voyager
+    If outFoundInCOA And Len(suspense) > 0 Then outExcludeRow = True
+End Function
+' Track unique unmapped receivable types for popup message.
+Private Sub AddUnmappedCharge(unmappedList As Collection, ByVal chargeCode As String)
+    Dim i As Long
+    chargeCode = Trim(chargeCode)
+    If Len(chargeCode) = 0 Then Exit Sub
+    For i = 1 To unmappedList.Count
+        If StrComp(CStr(unmappedList(i)), chargeCode, vbTextCompare) = 0 Then Exit Sub
+    Next i
+    unmappedList.Add chargeCode
+End Sub
+Private Function BuildUnmappedCOAMessage(unmappedList As Collection) As String
+    Dim i As Long
+    Dim msg As String
+    msg = "The following Receivable Type(s) are not listed in COA Mapping:" & vbCrLf & vbCrLf
+    For i = 1 To unmappedList.Count
+        msg = msg & "  - " & CStr(unmappedList(i)) & vbCrLf
+    Next i
+    msg = msg & vbCrLf & "These rows were still generated with a blank OFFSET and highlighted in golden yellow." & vbCrLf
+    msg = msg & "Add the missing mapping(s) to COA Mapping and re-run to populate OFFSET and remove the highlight."
+    BuildUnmappedCOAMessage = msg
+End Function
+' Returns "Yes", "No", or "" for Is Suspense when source code matches COA Source Charge Code.
+Private Function COAGetSuspenseStatus(ByVal sourceCode As String, wsCOA As Worksheet, _
+    ByVal coaFirstRow As Long, ByVal coaLastRow As Long, _
+    ByVal colSource As Long, ByVal colVoyager As Long, ByVal colSubsidy As Long, ByVal colSuspense As Long) As String
+    Dim found As Boolean, voyager As String, isSub As Boolean, suspense As String
+    LookupCOAMapping sourceCode, wsCOA, coaFirstRow, coaLastRow, colSource, colVoyager, colSubsidy, colSuspense, found, voyager, isSub, suspense
+    If found Then COAGetSuspenseStatus = suspense
+End Function
+' Returns Voyager Charge Code when source code matches COA Source Charge Code.
+Private Function COAGetVoyagerCode(ByVal sourceCode As String, wsCOA As Worksheet, _
+    ByVal coaFirstRow As Long, ByVal coaLastRow As Long, _
+    ByVal colSource As Long, ByVal colVoyager As Long, ByVal colSubsidy As Long, ByVal colSuspense As Long) As String
+    Dim found As Boolean, voyager As String, isSub As Boolean, suspense As String
+    LookupCOAMapping sourceCode, wsCOA, coaFirstRow, coaLastRow, colSource, colVoyager, colSubsidy, colSuspense, found, voyager, isSub, suspense
+    If found Then COAGetVoyagerCode = voyager
+End Function
+' PERSON: P9 = unit code (take as-is); P10 = resident name (no space/special/hyphen/dash in code per spec)
+' Format: P17 + unitCode (as-is) + processed name. Name: before comma = no spaces/special; after comma = allow single space.
+Private Function ProcessPersonName(ByVal unitCode As String, ByVal residentName As String) As String
+    Dim part1 As String, part2 As String
+    Dim pos As Long
+    unitCode = Trim(unitCode)
+    residentName = Trim(residentName)
+    If Len(residentName) = 0 Then
+        ProcessPersonName = unitCode
+        Exit Function
+    End If
+    pos = InStr(residentName, ",")
+    If pos > 0 Then
+        part1 = RemoveAllSpacesAndSpecial(Trim(Left(residentName, pos - 1)))
+        part2 = NormalizeFirstPart(Trim(Mid(residentName, pos + 1)))
+        ProcessPersonName = unitCode & part1 & part2
+    Else
+        ProcessPersonName = unitCode & RemoveAllSpacesAndSpecial(residentName)
+    End If
+    ProcessPersonName = Trim(ProcessPersonName)
+End Function
+' After-comma part: remove special chars, collapse spaces (allow one space between words)
+Private Function NormalizeFirstPart(s As String) As String
+    Dim i As Long, c As String, out As String, lastSpace As Boolean
+    out = ""
+    lastSpace = True
+    For i = 1 To Len(s)
+        c = Mid(s, i, 1)
+        If (Asc(UCase(c)) >= 65 And Asc(UCase(c)) <= 90) Or (Asc(c) >= 48 And Asc(c) <= 57) Then
+            out = out & c
+            lastSpace = False
+        ElseIf c = " " And Not lastSpace Then
+            out = out & " "
+            lastSpace = True
+        End If
+    Next i
+    NormalizeFirstPart = Trim(out)
+End Function
+Private Function RemoveAllSpacesAndSpecial(s As String) As String
+    Dim i As Long, c As String, out As String
+    out = ""
+    For i = 1 To Len(s)
+        c = Mid(s, i, 1)
+        If (Asc(UCase(c)) >= 65 And Asc(UCase(c)) <= 90) Or (Asc(c) >= 48 And Asc(c) <= 57) Then
+            out = out & c
+        End If
+    Next i
+    RemoveAllSpacesAndSpecial = out
+End Function
+Private Function IsStringAmount(s As String) As Boolean
+    Dim t As String
+    t = Replace(Replace(Trim(s), ",", ""), "(", "")
+    t = Replace(t, ")", "")
+    IsStringAmount = IsNumeric(t)
+End Function
+Private Function ParseAmount(s As String) As Double
+    Dim t As String
+    t = Replace(Replace(Trim(s), ",", ""), ")", "")
+    If InStr(1, s, "(", vbBinaryCompare) > 0 Then
+        ParseAmount = -CDbl(Replace(t, "(", ""))
+    Else
+        ParseAmount = CDbl(t)
+    End If
+End Function
+' Find the row on ETL_FinCharges that contains TRANNUM and OFFSET headers (protects row 2 green header row).
+Private Function FindTargetHeaderRow(ws As Worksheet) As Long
+    Dim r As Long, c As Long, lastCol As Long, v As String
+    For r = 1 To MAX_TARGET_HEADER_SEARCH_ROWS
+        If ColIndex(ws, "TRANNUM", r) > 0 And ColIndex(ws, "OFFSET", r) > 0 Then
+            FindTargetHeaderRow = r
+            Exit Function
+        End If
+    Next r
+    For r = 1 To MAX_TARGET_HEADER_SEARCH_ROWS
+        On Error Resume Next
+        lastCol = ws.Cells(r, ws.Columns.Count).End(xlToLeft).Column
+        On Error GoTo 0
+        If lastCol < 1 Then lastCol = 200
+        If lastCol > 300 Then lastCol = 300
+        For c = 1 To lastCol
+            v = Trim(CStr(ws.Cells(r, c).Value))
+            If UCase(v) = "TRANNUM" Then
+                FindTargetHeaderRow = r
+                Exit Function
+            End If
+        Next c
+    Next r
+    FindTargetHeaderRow = 0
+End Function
+Private Sub ClearTargetFromRow3(ws As Worksheet, headerRow As Long)
+    Dim lastRow As Long
+    ' Clear data rows only (headerRow + 1 onward). Rows 1 through headerRow (e.g. row 2 green headers) are never touched.
+    lastRow = GetSheetLastDataRow(ws, headerRow)
+    If lastRow <= headerRow Then Exit Sub
+    With ws.Range(ws.Cells(headerRow + 1, 1), ws.Cells(lastRow, ws.Columns.Count))
+        .ClearContents
+        .Interior.Pattern = xlNone
+        .Interior.ColorIndex = xlColorIndexNone
+    End With
+End Sub
+Private Function ColIndex(ws As Worksheet, colName As String, headerRow As Long) As Long
+    Dim c As Long, lastCol As Long
+    On Error Resume Next
+    lastCol = ws.Cells(headerRow, ws.Columns.Count).End(xlToLeft).Column
+    If lastCol < 1 Then lastCol = ws.Cells(headerRow, 1).End(xlToRight).Column
+    On Error GoTo 0
+    If lastCol < 1 Then lastCol = 200
+    For c = 1 To lastCol
+        If UCase(Trim(CStr(ws.Cells(headerRow, c).Value))) = UCase(colName) Then
+            ColIndex = c
+            Exit Function
+        End If
+    Next c
+    ColIndex = 0
+End Function
+' -----------------------------------------------------------------------------
+' Export ETL_FinCharges and ETL_FinPrePayments to Excel in folder from ChgPrepay C8
+' -----------------------------------------------------------------------------
+Sub Generate_ETL_FinCharges_Prepay_CSV_Direct()
+    On Error GoTo ErrHandler
+    Dim wbThis As Workbook
+    Dim wsMain As Worksheet
+    Dim wsETL As Worksheet
+    Dim folderPath As String
+    Dim xlsxFullPath As String
+    Dim propertyCode As String
+    Dim lastRow As Long
+    Dim lastSlashPos As Long
+    Dim wasHidden As Boolean
+    Dim lastCell As Range
+    Dim wbTemp As Workbook, wsTemp As Worksheet
+    Dim sheetName As Variant, filePrefix As String
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Set wbThis = ThisWorkbook
+    Set wsMain = wbThis.Sheets("ChgPrepay")
+    '--- Get folder path and property code ---
+    folderPath = Trim(wsMain.Range("C8").Value)
+    propertyCode = Trim(wsMain.Range("C12").Value)
+    lastSlashPos = InStrRev(folderPath, "\")
+    If lastSlashPos > 0 Then folderPath = Left(folderPath, lastSlashPos)
+    If Right(folderPath, 1) <> "\" Then folderPath = folderPath & "\"
+    '=============================
+    ' Loop through ETL sheets
+    '=============================
+    For Each sheetName In Array("ETL_FinCharges", "ETL_FinPrePayments")
+        Set wsETL = Nothing
+        On Error Resume Next
+        Set wsETL = wbThis.Sheets(sheetName)
+        On Error GoTo ErrHandler
+        If wsETL Is Nothing Then GoTo NextSheet
+        ' Remember visibility
+        wasHidden = (wsETL.Visible <> xlSheetVisible)
+        wsETL.Visible = xlSheetVisible
+        ' Check for data
+        Set lastCell = wsETL.Cells.Find("*", SearchOrder:=xlByRows, SearchDirection:=xlPrevious)
+        If lastCell Is Nothing Or lastCell.Row < 3 Then GoTo RestoreVisibility
+        lastRow = lastCell.Row
+        ' Temp workbook
+        Set wbTemp = Workbooks.Add
+        Set wsTemp = wbTemp.Sheets(1)
+        ' Copy title + headers
+        wsETL.Rows("1:2").Copy wsTemp.Rows(1)
+        ' Copy data
+        wsETL.Rows("3:" & lastRow).Copy wsTemp.Rows(3)
+        ' File naming
+        If sheetName = "ETL_FinCharges" Then
+            filePrefix = "ETL_FinCharges_"
+        Else
+            filePrefix = "ETL_FinPrePayments_"
+        End If
+        xlsxFullPath = folderPath & filePrefix & propertyCode & ".xlsx"
+        ' Overwrite if exists
+        If Dir(xlsxFullPath) <> "" Then Kill xlsxFullPath
+        ' Save Excel
+        wbTemp.SaveAs fileName:=xlsxFullPath, FileFormat:=xlOpenXMLWorkbook, CreateBackup:=False
+        wbTemp.Close SaveChanges:=False
+RestoreVisibility:
+        If wasHidden Then wsETL.Visible = xlSheetVeryHidden
+NextSheet:
+    Next sheetName
+    MsgBox "ETL FinCharges and FinPrePayments Excel files generated successfully.", vbInformation
+CleanExit:
+    Application.DisplayAlerts = True
+    Application.ScreenUpdating = True
+    Exit Sub
+ErrHandler:
+    MsgBox "Error: " & Err.Description, vbCritical
+    Resume CleanExit
+End Sub
+' -----------------------------------------------------------------------------
+' Clear ChgPrepay input cells: report path (C8:K8), property code (C12), go live date (C16)
+' -----------------------------------------------------------------------------
+Sub ClearFilterData_ChgPrepay()
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets("ChgPrepay")
+    ' Clear contents from specified merged cells
+    ws.Range("C8:K8").ClearContents
+    ws.Range("C12").ClearContents
+    ws.Range("C16").ClearContents
+End Sub
+' -----------------------------------------------------------------------------
+' Clear ETL_FinCharges and ETL_FinPrePayments from data rows and hide sheets
+' -----------------------------------------------------------------------------
+Sub Clear_ETL_FinChgPrepay()
+    Dim ws As Worksheet
+    Dim ws1 As Worksheet
+    Set ws = ThisWorkbook.Sheets("ETL_FinCharges")
+    Set ws1 = ThisWorkbook.Sheets("ETL_FinPrePayments")
+    ' Clear all data starting from row 3
+    ws.Rows("3:" & ws.Rows.Count).ClearContents
+    ws1.Rows("3:" & ws1.Rows.Count).ClearContents
+    ' Hide the sheets
+    ws.Visible = xlSheetHidden
+    ws1.Visible = xlSheetHidden
+    MsgBox "The ETL templates have been cleared successfully.", vbInformation
+End Sub

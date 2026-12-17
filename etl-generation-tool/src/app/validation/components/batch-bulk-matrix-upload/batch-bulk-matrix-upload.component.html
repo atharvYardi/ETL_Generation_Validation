@@ -1,0 +1,107 @@
+﻿<div class="bulk-matrix yardi-upload-stack" [class.bulk-matrix--busy]="busy()">
+  @if (busy()) {
+    <div class="bulk-overlay" aria-live="polite">Matching properties…</div>
+  }
+
+  @if (dashboard()) {
+    <div class="dash-upload-grid">
+      <etl-upload-card
+        variant="large"
+        [def]="matrixDef"
+        [files]="matrixFiles()"
+        [name]="matrixPickName()"
+        [disabled]="busy()"
+        (picked)="onMatrixPicked($event)"
+        (cleared)="clearMatrix()"
+      />
+      <etl-upload-card
+        variant="large"
+        [def]="complianceDef"
+        [files]="complianceFiles()"
+        [name]="compliancePickName()"
+        [disabled]="busy()"
+        (picked)="onCompliancePicked($event)"
+        (cleared)="clearCompliance()"
+      />
+    </div>
+  } @else {
+  <app-document-upload-panel
+    label="Property Matrix"
+    [required]="true"
+    [compact]="compact()"
+    [allowFolder]="compact()"
+    appearance="yardi"
+    iconVariant="blue"
+    [folderMode]="false"
+    [multiple]="true"
+    [fileName]="matrixSummary()"
+    [fileDetailMeta]="matrixFileMeta()"
+    (filesSelected)="onMatrixFiles($event)"
+    (clear)="clearMatrix()"
+  />
+
+  <app-document-upload-panel
+    label="Compliance Workbook"
+    [required]="true"
+    [compact]="compact()"
+    [allowFolder]="compact()"
+    appearance="yardi"
+    iconVariant="green"
+    [folderMode]="false"
+    [multiple]="true"
+    [fileName]="complianceSummary()"
+    [fileDetailMeta]="complianceFileMeta()"
+    (filesSelected)="onComplianceFiles($event)"
+    (clear)="clearCompliance()"
+  />
+  }
+
+  @if (compact() && !showOptional()) {
+    <button type="button" class="optional-toggle" (click)="optionalExpanded.set(true)" aria-expanded="false">
+      <span class="optional-toggle-plus" aria-hidden="true"><app-icon name="plus" [size]="12" [stroke]="3" /></span>
+      Add a supporting document <span class="optional-toggle-tag">optional</span>
+    </button>
+  } @else {
+    <app-document-upload-panel
+      label="Additional Document"
+      [required]="false"
+      [compact]="compact()"
+      appearance="yardi"
+      iconVariant="purple"
+      [folderMode]="false"
+      [multiple]="false"
+      [allowPdf]="true"
+      accept=".xlsx,.xls,.xlsm,.csv,.pdf"
+      formatHintOverride=".xlsx, .xls, .csv, .pdf"
+      [fileName]="optionalSummary()"
+      [fileDetailMeta]="optionalFileMeta()"
+      (filesSelected)="onOptionalFiles($event)"
+      (clear)="clearOptional()"
+    />
+    @if (compact() && !optionalSummary()) {
+      <button type="button" class="optional-toggle optional-toggle--hide" (click)="optionalExpanded.set(false)">
+        Hide supporting document
+      </button>
+    }
+  }
+
+  @if (!compact() && propertyCards().length > 0) {
+    <div class="property-cards" aria-label="Properties loaded from the shared files">
+      @for (card of propertyCards(); track card.id) {
+        <div class="property-card" [class.property-card--ready]="card.hasMatrix && card.hasCompliance">
+          <div class="property-card-title">{{ card.label }}</div>
+          <ul class="property-card-docs">
+            <li [class.ok]="card.hasMatrix"><app-icon [name]="card.hasMatrix ? 'check-circle' : 'clock'" [size]="14" /> Property Matrix</li>
+            <li [class.ok]="card.hasCompliance"><app-icon [name]="card.hasCompliance ? 'check-circle' : 'clock'" [size]="14" /> Compliance Workbook</li>
+          </ul>
+        </div>
+      }
+    </div>
+  }
+
+  @if (importError(); as err) {
+    <p class="bulk-alert bulk-alert--error" role="alert"><app-icon name="x-circle" [size]="16" /> {{ err }}</p>
+  } @else if (importSummary(); as summary) {
+    <p class="bulk-alert bulk-alert--ok" [class.bulk-alert--compact]="compact()" role="status"><app-icon name="check-circle" [size]="16" /> {{ summary }}</p>
+  }
+</div>

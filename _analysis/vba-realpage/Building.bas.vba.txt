@@ -1,0 +1,410 @@
+Attribute VB_Name = "Building"
+'=========================================================
+' MODULE: ETL_Aff_Building Automation (Folder-based, with Property column in source)
+'=========================================================
+Sub Populate_ETL_Aff_Building()
+    On Error GoTo ErrHandler
+    
+    Dim wbThis As Workbook
+    Dim wsMain As Worksheet
+    Dim wsETL As Worksheet
+    Dim wbSource As Workbook
+    Dim wsBldg As Worksheet
+    
+    Dim folderPath As String, filePath As String
+    Dim propertyCode As String
+    Dim lastRow As Long, destRow As Long, i As Long
+    Dim binType As String, binValue As String
+    Dim stateValue As String, stateCode As String
+    Dim allocDate As Variant, placedDate As Variant, firstCredit As Variant
+    
+    Dim colProperty As Long, colBuilding As Long, colAddress As Long
+    Dim colCity As Long, colState As Long, colZip As Long
+    Dim colPlaced As Long, colAlloc As Long, colBinAcq As Long, colBinRehab As Long
+    Dim colFirstCredit As Long, colCounty As Long
+    
+    Dim srcColProperty As Long, srcColBuilding As Long, srcColAddress As Long
+    Dim srcColCity As Long, srcColState As Long, srcColZip As Long
+    Dim srcColCounty As Long, srcColBinType As Long, srcColBinValue As Long
+    Dim srcColAlloc As Long, srcColPlaced As Long, srcColFirstCredit As Long
+
+    
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    
+    Set wbThis = ThisWorkbook
+    Set wsMain = wbThis.Sheets("Main_Filter")
+    
+    '--- Get folder path ---
+
+    folderPath = Trim(wsMain.Range("C13").Value)
+    
+    If folderPath = "" Then
+    MsgBox "Invalid or missing Complaince Workbook folder path.", vbExclamation, "Missing Folder Path"
+        GoTo CleanExit
+    End If
+    
+    '--- Ensure path ends with "\" ---
+    If Right(folderPath, 1) <> "\" Then folderPath = folderPath & "\"
+    
+    '--- Validate folder ---
+    If Dir(folderPath, vbDirectory) = "" Then
+        MsgBox "Invalid or missing folder path.", vbExclamation
+        GoTo CleanExit
+    End If
+    
+    '--- Reference ETL_Aff_Building sheet ---
+    On Error Resume Next
+    Set wsETL = wbThis.Sheets("ETL_Aff_Building")
+    On Error GoTo ErrHandler
+    
+    If wsETL Is Nothing Then
+        MsgBox "'ETL_Aff_Building' sheet not found.", vbCritical
+        GoTo CleanExit
+    End If
+    
+    wsETL.Visible = xlSheetVisible
+    
+    '--- Find header columns ---
+    colProperty = FindHeaderColumn(wsETL, "Property_Code")
+    colBuilding = FindHeaderColumn(wsETL, "Building_Code")
+    colAddress = FindHeaderColumn(wsETL, "Address_Line1")
+    colCity = FindHeaderColumn(wsETL, "City")
+    colState = FindHeaderColumn(wsETL, "State")
+    colZip = FindHeaderColumn(wsETL, "Zip_Code")
+    colPlaced = FindHeaderColumn(wsETL, "Placed_In_Service_Date")
+    colAlloc = FindHeaderColumn(wsETL, "Allocation_Date")
+    colBinAcq = FindHeaderColumn(wsETL, "BIN_Acquisition")
+    colBinRehab = FindHeaderColumn(wsETL, "BIN_Rehab")
+    colFirstCredit = FindHeaderColumn(wsETL, "First_Credit_Year")
+    colCounty = FindHeaderColumn(wsETL, "County")
+    
+    '--- Clear previous data ---
+    wsETL.Rows("3:" & wsETL.Rows.Count).ClearContents
+    wsETL.Rows("3:" & wsETL.Rows.Count).Interior.ColorIndex = xlNone
+    destRow = 3
+    
+    '--- Loop through all Excel files in the folder ---
+    filePath = Dir(folderPath & "*.xls*")
+    
+    Do While filePath <> ""
+        ' Skip temporary or backup files
+        If Left(filePath, 2) <> "~$" Then
+            
+            ' Open the source workbook
+            Set wbSource = Workbooks.Open(folderPath & filePath)
+            
+            ' Check if "Building Info" sheet exists
+            On Error Resume Next
+            Set wsBldg = wbSource.Sheets("Building Info")
+            On Error GoTo 0
+            
+            If Not wsBldg Is Nothing Then
+            
+                '--- Find source header columns in Building Info sheet ---
+                srcColProperty = FindHeaderColumn(wsBldg, "Voyager Property ID")
+                srcColBuilding = FindHeaderColumn(wsBldg, "Voyager Building ID")
+                srcColAddress = FindHeaderColumn(wsBldg, "Building Address")
+                srcColCity = FindHeaderColumn(wsBldg, "Building City")
+                srcColState = FindHeaderColumn(wsBldg, "Building State")
+                srcColZip = FindHeaderColumn(wsBldg, "Building ZIP")
+                srcColCounty = FindHeaderColumn(wsBldg, "Building County")
+                srcColBinType = FindHeaderColumn(wsBldg, "Acquisition or Rehab")
+                srcColBinValue = FindHeaderColumn(wsBldg, "BIN #")
+                srcColAlloc = FindHeaderColumn(wsBldg, "Date of Allocation")
+                srcColPlaced = FindHeaderColumn(wsBldg, "Placed In Service Date")
+                srcColFirstCredit = FindHeaderColumn(wsBldg, "First Credit Year")
+                
+                ' Get last row
+                lastRow = wsBldg.Cells(wsBldg.Rows.Count, srcColBuilding).End(xlUp).Row
+
+                
+                ' Loop rows
+                For i = 3 To lastRow
+                    If Application.WorksheetFunction.CountA(wsBldg.Rows(i)) = 0 Then GoTo SkipRow
+                    
+'--- Property column may have two possible headers ---
+srcColProperty = FindHeaderColumn(wsBldg, "Voyager Property Code")
+
+If srcColProperty = 0 Then
+    srcColProperty = FindHeaderColumn(wsBldg, "Voyager Property ID")
+End If
+
+'--- READ Property Code VALUE ---
+If srcColProperty > 0 Then
+    propertyCode = Trim(CStr(wsBldg.Cells(i, srcColProperty).Value))
+Else
+    propertyCode = ""
+End If
+
+
+                    stateValue = Trim(wsBldg.Cells(i, srcColState).Value)
+                    stateCode = CleanState(stateValue)
+                    
+                    allocDate = FormatDate(wsBldg.Cells(i, srcColAlloc).Value, False)
+                    placedDate = FormatDate(wsBldg.Cells(i, srcColPlaced).Value, True)
+                    firstCredit = FormatDate(wsBldg.Cells(i, srcColFirstCredit).Value, False)
+                    
+binType = Trim(wsBldg.Cells(i, srcColBinType).Value)
+binValue = Trim(wsBldg.Cells(i, srcColBinValue).Value)
+
+'--- Skip if BIN is blank, "NA", or "N/A" ---
+If binValue <> "" And UCase(binValue) <> "NA" And UCase(binValue) <> "N/A" Then
+
+    Select Case LCase(binType)
+
+        Case "acquisition"
+            If colBinAcq > 0 Then
+                wsETL.Cells(destRow, colBinAcq).Value = binValue
+            End If
+
+        Case "rehab"
+            If colBinRehab > 0 Then
+                wsETL.Cells(destRow, colBinRehab).Value = binValue
+            End If
+
+        ' NO Case Else ? anything else is ignored
+
+    End Select
+
+End If
+
+
+                    
+                    '--- Write remaining fields ---
+                    With wsETL
+                        If colProperty > 0 Then .Cells(destRow, colProperty).Value = propertyCode
+                        If colBuilding > 0 Then .Cells(destRow, colBuilding).Value = wsBldg.Cells(i, srcColBuilding).Value
+                        If colAddress > 0 Then .Cells(destRow, colAddress).Value = wsBldg.Cells(i, srcColAddress).Value
+                        If colCity > 0 Then .Cells(destRow, colCity).Value = wsBldg.Cells(i, srcColCity).Value
+                        If colState > 0 Then .Cells(destRow, colState).Value = stateCode
+                        If colZip > 0 Then .Cells(destRow, colZip).Value = wsBldg.Cells(i, srcColZip).Value
+                        If colCounty > 0 Then .Cells(destRow, colCounty).Value = wsBldg.Cells(i, srcColCounty).Value
+                        If colPlaced > 0 Then .Cells(destRow, colPlaced).Value = placedDate
+                        If colAlloc > 0 Then .Cells(destRow, colAlloc).Value = allocDate
+                        If colFirstCredit > 0 Then .Cells(destRow, colFirstCredit).Value = firstCredit
+                    End With
+                    
+                    destRow = destRow + 1
+SkipRow:
+                Next i
+                
+            End If
+            
+            wbSource.Close False
+            Set wsBldg = Nothing
+            
+        End If
+        filePath = Dir ' move to next file
+    Loop
+    
+    wsETL.Columns.AutoFit
+    
+    MsgBox "ETL_Aff_Building Excel file populated successfully."
+
+CleanExit:
+    Application.DisplayAlerts = True
+    Application.ScreenUpdating = True
+    Exit Sub
+    
+ErrHandler:
+    MsgBox "Error: " & Err.Description, vbCritical
+    Resume CleanExit
+End Sub
+
+
+
+'-------------------------------------------------
+' Helper: Find column number by header name
+'-------------------------------------------------
+Function FindHeaderColumn(ws As Worksheet, headerName As String) As Long
+    Dim cell As Range
+    For Each cell In ws.Rows(2).Cells
+        If Trim(LCase(cell.Value)) = LCase(headerName) Then
+            FindHeaderColumn = cell.Column
+            Exit Function
+        End If
+    Next cell
+    FindHeaderColumn = 0
+End Function
+
+'-------------------------------------------------
+' Helper: Normalize and abbreviate State Name
+'-------------------------------------------------
+Function CleanState(stateValue As String) As String
+    Dim stateMap As Object
+    Set stateMap = CreateObject("Scripting.Dictionary")
+    
+    '--- US State Abbreviations ---
+    stateMap.Add "alabama", "AL": stateMap.Add "alaska", "AK": stateMap.Add "arizona", "AZ"
+    stateMap.Add "arkansas", "AR": stateMap.Add "california", "CA": stateMap.Add "colorado", "CO"
+    stateMap.Add "connecticut", "CT": stateMap.Add "delaware", "DE": stateMap.Add "florida", "FL"
+    stateMap.Add "georgia", "GA": stateMap.Add "hawaii", "HI": stateMap.Add "idaho", "ID"
+    stateMap.Add "illinois", "IL": stateMap.Add "indiana", "IN": stateMap.Add "iowa", "IA"
+    stateMap.Add "kansas", "KS": stateMap.Add "kentucky", "KY": stateMap.Add "louisiana", "LA"
+    stateMap.Add "maine", "ME": stateMap.Add "maryland", "MD": stateMap.Add "massachusetts", "MA"
+    stateMap.Add "michigan", "MI": stateMap.Add "minnesota", "MN": stateMap.Add "mississippi", "MS"
+    stateMap.Add "missouri", "MO": stateMap.Add "montana", "MT": stateMap.Add "nebraska", "NE"
+    stateMap.Add "nevada", "NV": stateMap.Add "new hampshire", "NH": stateMap.Add "new jersey", "NJ"
+    stateMap.Add "new mexico", "NM": stateMap.Add "new york", "NY": stateMap.Add "north carolina", "NC"
+    stateMap.Add "north dakota", "ND": stateMap.Add "ohio", "OH": stateMap.Add "oklahoma", "OK"
+    stateMap.Add "oregon", "OR": stateMap.Add "pennsylvania", "PA": stateMap.Add "rhode island", "RI"
+    stateMap.Add "south carolina", "SC": stateMap.Add "south dakota", "SD": stateMap.Add "tennessee", "TN"
+    stateMap.Add "texas", "TX": stateMap.Add "utah", "UT": stateMap.Add "vermont", "VT"
+    stateMap.Add "virginia", "VA": stateMap.Add "washington", "WA": stateMap.Add "west virginia", "WV"
+    stateMap.Add "wisconsin", "WI": stateMap.Add "wyoming", "WY": stateMap.Add "district of columbia", "DC"
+    stateMap.Add "guam", "GU": stateMap.Add "marshall islands", "MH": stateMap.Add "northern mariana island", "MP"
+    stateMap.Add "puerto rico", "PR": stateMap.Add "virgin islands", "VI": stateMap.Add "armed forces americas", "AA"
+    stateMap.Add "armed forces pacific", "AP"
+    
+    Dim s As String
+    s = Trim(stateValue)
+    
+    If s = "" Then
+        CleanState = ""
+        Exit Function
+    End If
+    
+    If Len(s) = 2 Then
+        CleanState = UCase(s)
+    Else
+        s = LCase(s)
+        If stateMap.exists(s) Then
+            CleanState = stateMap(s)
+        Else
+            CleanState = UCase(s)
+        End If
+    End If
+End Function
+
+'-------------------------------------------------
+' Helper: Format Date
+'-------------------------------------------------
+Function FormatDate(val As Variant, Optional default1900 As Boolean = False) As String
+    If IsDate(val) Then
+        FormatDate = Format(val, "mm/dd/yyyy")
+    ElseIf IsNumeric(val) And Len(val) = 4 Then
+        ' Treat 4-digit numbers as year
+        FormatDate = "01/01/" & CStr(val)
+    ElseIf default1900 Then
+        FormatDate = "01/01/1900"
+    Else
+        FormatDate = ""
+    End If
+End Function
+
+'-------------------------------------------------
+' Macro: Generate ETL_Aff_Building CSV (Overwrite if exists)
+' Description: Creates ETL_All_Aff_Building.xlsx in folder selected in Building!C8:K8
+'-------------------------------------------------
+Sub Generate_ETL_Aff_Building_CSV_Direct()
+    On Error GoTo ErrHandler
+    
+    Dim wbThis As Workbook
+    Dim wsBuilding As Worksheet
+    Dim wsAff As Worksheet
+    Dim folderPath As String
+    Dim xlsxFullPath As String
+    Dim lastRow As Long
+    Dim wasHidden As Boolean
+    Dim lastCell As Range
+    Dim wbTemp As Workbook, wsTemp As Worksheet
+    
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    
+    Set wbThis = ThisWorkbook
+    Set wsBuilding = wbThis.Sheets("Main_Filter")
+    
+    '--- Read values ---
+    folderPath = Trim(wsBuilding.Range("C13").Value)
+    
+    '--- Ensure folder path ends with "\" ---
+    If Right(folderPath, 1) <> "\" Then folderPath = folderPath & "\"
+    
+    '--- Validate folder existence ---
+    If Dir(folderPath, vbDirectory) = "" Then
+        MsgBox "The specified folder path does not exist:" & vbCrLf & folderPath, vbCritical
+        GoTo CleanExit
+    End If
+    
+    '--- Reference ETL_Aff_Building sheet ---
+    On Error Resume Next
+    Set wsAff = wbThis.Sheets("ETL_Aff_Building")
+    On Error GoTo 0
+    
+    If wsAff Is Nothing Then
+        MsgBox "ETL_Aff_Building sheet not found.", vbCritical
+        GoTo CleanExit
+    End If
+    
+    '--- Temporarily unhide if needed ---
+    wasHidden = (wsAff.Visible <> xlSheetVisible)
+    wsAff.Visible = xlSheetVisible
+    
+    '--- Check for data ---
+    Set lastCell = wsAff.Cells.Find("*", SearchOrder:=xlByRows, SearchDirection:=xlPrevious)
+    If lastCell Is Nothing Or lastCell.Row < 3 Then
+        MsgBox "No data to export for ETL Object Building.", vbExclamation
+        GoTo RestoreVisibility
+    End If
+    
+    lastRow = lastCell.Row
+    
+    '--- Create temporary workbook ---
+    Set wbTemp = Workbooks.Add
+    Set wsTemp = wbTemp.Sheets(1)
+    
+    '--- Copy headers and data ---
+    wsAff.Rows("1:2").Copy wsTemp.Rows(1)
+    wsAff.Rows("3:" & lastRow).Copy wsTemp.Rows(3)
+    
+'--- Construct CSV file path (one level above the selected folder) ---
+Dim parentFolder As String
+Dim lastSlashPos As Long
+
+' Remove trailing backslash (if any) and find parent path
+lastSlashPos = InStrRev(Left(folderPath, Len(folderPath) - 1), "\")
+If lastSlashPos > 0 Then
+    parentFolder = Left(folderPath, lastSlashPos)
+Else
+    parentFolder = folderPath  ' fallback
+End If
+
+xlsxFullPath = parentFolder & "ETL_All_Aff_Building.xlsx"
+
+    
+    '--- Delete existing file if any ---
+    If Dir(xlsxFullPath) <> "" Then Kill xlsxFullPath
+    
+    '--- Save as Excel ---
+    wbTemp.SaveAs fileName:=xlsxFullPath, FileFormat:=xlOpenXMLWorkbook, CreateBackup:=False
+    wbTemp.Close SaveChanges:=False
+    
+    MsgBox "ETL_Aff_Building Excel file generated successfully:" & vbCrLf & xlsxFullPath, vbInformation
+
+RestoreVisibility:
+    If wasHidden Then wsAff.Visible = xlSheetVeryHidden
+
+CleanExit:
+    Application.DisplayAlerts = True
+    Application.ScreenUpdating = True
+    Exit Sub
+
+ErrHandler:
+    MsgBox "Error: " & Err.Description, vbCritical
+    Resume RestoreVisibility
+End Sub
+
+
+Sub Clear_ETL_Aff_Building()
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets("ETL_Aff_Building")  ' Specify the sheet
+
+    ' Clear all data from row 3 downward
+    ws.Rows("3:" & ws.Rows.Count).ClearContents
+
+    ' Hide the sheet
+    ws.Visible = xlSheetHidden
+End Sub
+

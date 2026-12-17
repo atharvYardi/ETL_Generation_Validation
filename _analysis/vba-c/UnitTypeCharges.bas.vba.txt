@@ -1,0 +1,371 @@
+Attribute VB_Name = "UnitTypeCharges"
+Sub Populate_ETL_ResUnitTypeDetails()
+    Dim folderPath As String
+    Dim fileName As String
+    Dim wbSource As Workbook
+    Dim wsSource As Worksheet
+    Dim wsETL As Worksheet
+    Dim wbThis As Workbook
+    Dim wsMain As Worksheet
+    Dim dictUnitTypes As Object
+    Dim unitTypeCode As Variant
+    Dim i As Long, r As Long
+    Dim appHeaderRow As Long, moveInHeaderRow As Long, moveOutHeaderRow As Long
+    appHeaderRow = 0: moveInHeaderRow = 0: moveOutHeaderRow = 0
+    Dim colMapApp As Object, colMapMoveIn As Object, colMapMoveOut As Object
+    Set colMapApp = CreateObject("Scripting.Dictionary")
+    Set colMapMoveIn = CreateObject("Scripting.Dictionary")
+    Set colMapMoveOut = CreateObject("Scripting.Dictionary")
+    Application.ScreenUpdating = False
+    'Application.EnableEvents = False
+    Set wbThis = ThisWorkbook
+    Set wsMain = wbThis.Sheets("Main_Filter")
+    Set wsETL = wbThis.Sheets("ETL_ResUnitTypeDetails")
+    ' Get folder path
+    folderPath = Trim(wsMain.Range("C13").Value)
+    ' 1. Check if blank
+    If Len(folderPath) = 0 Then
+        MsgBox "Invalid or missing Complaince Workbook folder path.", vbExclamation
+        GoTo Cleanup
+    End If
+    ' 2. Ensure it ends with \
+    If Right(folderPath, 1) <> "\" Then folderPath = folderPath & "\"
+    ' 3. Check if folder exists using the safer method
+    If Len(Dir(folderPath, vbDirectory)) = 0 Then
+        MsgBox "Invalid or missing Complaince Workbook folder path.", vbExclamation
+        GoTo Cleanup
+    End If
+    ' 4. Unhide sheet ONLY if everything above passed
+    wsETL.Visible = xlSheetVisible
+    ' Clear old ETL data
+    wsETL.Rows("3:" & wsETL.Rows.Count).ClearContents
+    wsETL.Rows("3:" & wsETL.Rows.Count).Interior.ColorIndex = xlNone
+    r = 3 ' start writing at row 3
+    ' Loop through all Excel files in folder
+    fileName = Dir(folderPath & "*.xls*")
+    Do While fileName <> ""
+        On Error Resume Next
+        Set wbSource = Workbooks.Open(folderPath & fileName, ReadOnly:=True)
+        On Error GoTo 0
+        If Not wbSource Is Nothing Then
+            'Debug.Print "Processing: " & wbSource.name
+            ' Check if expected sheets exist
+            If SheetExists(wbSource, "Unit Type Charges") And SheetExists(wbSource, "AMI & Unit Type Mapping") Then
+                Set wsSource = wbSource.Sheets("Unit Type Charges")
+                ' Get distinct unit types from AMI sheet
+                Set dictUnitTypes = CreateObject("Scripting.Dictionary")
+                SetUnitTypesFromAMI wbSource, dictUnitTypes
+                If dictUnitTypes.Count > 0 Then
+                    ' Find section headers
+                    appHeaderRow = 0: moveInHeaderRow = 0: moveOutHeaderRow = 0
+                    FindChargeSectionHeaders wsSource, appHeaderRow, moveInHeaderRow, moveOutHeaderRow
+                    ' Build column maps
+                    If appHeaderRow > 0 Then BuildColumnMap wsSource, appHeaderRow + 1, colMapApp
+                    If moveInHeaderRow > 0 Then BuildColumnMap wsSource, moveInHeaderRow + 1, colMapMoveIn
+                    If moveOutHeaderRow > 0 Then BuildColumnMap wsSource, moveOutHeaderRow + 1, colMapMoveOut
+                    ' Write data to ETL
+                    If appHeaderRow > 0 Then
+                        r = WriteChargeRows(wsSource, colMapApp, appHeaderRow + 2, _
+                            NextSectionRow(appHeaderRow, moveInHeaderRow, moveOutHeaderRow, wsSource), -2, dictUnitTypes, wsETL, r)
+                    End If
+                    If moveInHeaderRow > 0 Then
+                        r = WriteChargeRows(wsSource, colMapMoveIn, moveInHeaderRow + 2, _
+                            NextSectionRow(moveInHeaderRow, moveOutHeaderRow, 0, wsSource), -1, dictUnitTypes, wsETL, r)
+                    End If
+                    If moveOutHeaderRow > 0 Then
+                        r = WriteChargeRows(wsSource, colMapMoveOut, moveOutHeaderRow + 2, _
+                            wsSource.Cells(wsSource.Rows.Count, 1).End(xlUp).Row + 1, 0, dictUnitTypes, wsETL, r)
+                    End If
+                Else
+                    Debug.Print "No unit types found in: " & wbSource.name
+                End If
+            Else
+                Debug.Print "Missing expected sheets in: " & wbSource.name
+            End If
+            wbSource.Close SaveChanges:=False
+            Set wbSource = Nothing
+        End If
+        fileName = Dir() ' next workbook
+    Loop
+    ' ===== CLEANUP COLUMN C - Remove blank spaces =====
+    If r > 3 Then
+        Dim cleanRow As Long
+        For cleanRow = 3 To r - 1
+            ' If Column C has only spaces or is blank, clear it completely
+            If Len(Trim(wsETL.Cells(cleanRow, 3).Value)) = 0 Then
+                wsETL.Cells(cleanRow, 3).ClearContents
+            Else
+                ' Trim and rewrite to remove leading/trailing spaces
+                wsETL.Cells(cleanRow, 3).Value = Trim(wsETL.Cells(cleanRow, 3).Value)
+            End If
+        Next cleanRow
+    End If
+    ' ===== END CLEANUP =====
+    ' Sort ETL output
+    If r > 3 Then
+        With wsETL.Sort
+            .SortFields.Clear
+            .SortFields.Add key:=wsETL.Range("A3:A" & r - 1), SortOn:=xlSortOnValues, Order:=xlAscending, DataOption:=xlSortNormal
+            .SetRange wsETL.Range("A3:R" & r - 1)
+            .Header = xlNo
+            .MatchCase = False
+            .Orientation = xlTopToBottom
+            .SortMethod = xlPinYin
+            .Apply
+        End With
+    End If
+    wsETL.Columns(4).NumberFormat = "0.00"
+    MsgBox "ETL_ResUnitTypeDetails populated successfully", vbInformation
+Cleanup:
+    On Error Resume Next
+    If Not wbSource Is Nothing Then wbSource.Close SaveChanges:=False
+    Application.ScreenUpdating = True
+    'Application.EnableEvents = True
+    Exit Sub
+End Sub
+Function SheetExists(wb As Workbook, sheetName As String) As Boolean
+    Dim ws As Worksheet
+    On Error Resume Next
+    Set ws = wb.Sheets(sheetName)
+    SheetExists = Not ws Is Nothing
+    On Error GoTo 0
+End Function
+Sub SetUnitTypesFromAMI(wbSource As Workbook, dictUnitTypes As Object)
+    Dim wsAMI As Worksheet
+    Dim lastRow As Long, lastCol As Long
+    Dim colUnitType As Long
+    Dim i As Long
+    Dim val As String
+    Set wsAMI = wbSource.Sheets("AMI & Unit Type Mapping")
+    lastRow = wsAMI.Cells(wsAMI.Rows.Count, 1).End(xlUp).Row
+    lastCol = wsAMI.Cells(1, wsAMI.Columns.Count).End(xlToLeft).Column
+    colUnitType = 0
+    For i = 1 To lastCol
+        If LCase(Trim(wsAMI.Cells(1, i).Value)) Like "*voyager unit type*" Then
+            colUnitType = i
+            Exit For
+        End If
+    Next i
+    If colUnitType = 0 Then Exit Sub
+    For i = 2 To lastRow
+        val = Trim(CStr(wsAMI.Cells(i, colUnitType).Value))
+        If val <> "" Then
+            If Not dictUnitTypes.Exists(val) Then dictUnitTypes.Add val, True
+        End If
+    Next i
+End Sub
+Sub FindChargeSectionHeaders(ws As Worksheet, ByRef appHeaderRow As Long, _
+                             ByRef moveInHeaderRow As Long, ByRef moveOutHeaderRow As Long)
+    Dim lastRow As Long, i As Long, val As String
+    lastRow = ws.Cells(ws.Rows.Count, 1).End(xlUp).Row
+    For i = 1 To lastRow
+        val = LCase(Trim(ws.Cells(i, 1).Value))
+        If val Like "*application charges*" Then appHeaderRow = i
+        If val Like "*move-in charges*" Or val Like "*move in charges*" Then moveInHeaderRow = i
+        If val Like "*move-out charges*" Or val Like "*move out charges*" Then moveOutHeaderRow = i
+    Next i
+End Sub
+Sub BuildColumnMap(ws As Worksheet, headerRow As Long, colMap As Object)
+    Dim lastCol As Long, i As Long, hdr As String
+    colMap.RemoveAll
+    lastCol = ws.Cells(headerRow, ws.Columns.Count).End(xlToLeft).Column
+    For i = 1 To lastCol
+        hdr = LCase(Trim(ws.Cells(headerRow, i).Value))
+        Select Case True
+            Case hdr Like "*charge code*"
+                colMap("ChargeCode") = i
+            Case hdr Like "*charge description*"
+                colMap("ChargeDescription") = i
+            Case hdr Like "*amount*"
+                colMap("Amount") = i
+            Case hdr Like "*instances*"
+                colMap("Instances") = i
+            Case hdr Like "*tax*"
+                colMap("Tax") = i
+            Case hdr Like "*rec*"
+                colMap("Recurring") = i
+            Case hdr Like "*req*"
+                colMap("Required") = i
+            Case hdr Like "*mod*"
+                colMap("Modify") = i
+            Case hdr Like "*months to start*"
+                colMap("MonthsToStart") = i
+            Case hdr Like "*duration*"
+                colMap("Duration") = i
+            Case hdr Like "*roommate*"
+                colMap("Roommate") = i
+            Case hdr Like "*spouse*"
+                colMap("Spouse") = i
+            Case hdr Like "*guarantor*"
+                colMap("Guarantor") = i
+            Case hdr Like "*other*"
+                colMap("Other") = i
+        End Select
+    Next i
+End Sub
+Function NextSectionRow(currSectionRow As Long, nextSectionRow1 As Long, nextSectionRow2 As Long, ws As Worksheet) As Long
+    Dim validRows As Collection
+    Set validRows = New Collection
+    If nextSectionRow1 > currSectionRow Then validRows.Add nextSectionRow1
+    If nextSectionRow2 > currSectionRow Then validRows.Add nextSectionRow2
+    Dim minRow As Long
+    minRow = ws.Cells(ws.Rows.Count, 1).End(xlUp).Row + 1
+    On Error Resume Next
+    Dim r As Variant
+    For Each r In validRows
+        If r < minRow Then minRow = r
+    Next r
+    On Error GoTo 0
+    NextSectionRow = minRow
+End Function
+Function IsNonEmpty(val As Variant) As Boolean
+    If IsError(val) Then
+        IsNonEmpty = False
+    ElseIf Trim(CStr(val)) <> "" Then
+        IsNonEmpty = True
+    Else
+        IsNonEmpty = False
+    End If
+End Function
+    Function WriteChargeRows(wsSource As Worksheet, colMap As Object, startRow As Long, _
+                             endRow As Long, chargeTypeCode As Long, dictUnitTypes As Object, _
+                             wsETL As Worksheet, startOutputRow As Long) As Long
+        Dim rw As Long, uType As Variant
+        Dim valChargeCode As Variant, valChargeDesc As Variant
+        Dim valAmount As Variant, valInstances As Variant
+        Dim valTax As Variant, valRec As Variant, valReq As Variant, valMod As Variant
+        Dim valMonthStart As Variant, valDuration As Variant
+        Dim valRoommate As Variant, valSpouse As Variant, valGuar As Variant, valOther As Variant
+        Dim r As Long
+        r = startOutputRow
+        For rw = startRow To endRow - 1
+            If colMap.Exists("ChargeCode") Then valChargeCode = wsSource.Cells(rw, colMap("ChargeCode")).Value Else valChargeCode = ""
+            If colMap.Exists("ChargeDescription") Then valChargeDesc = wsSource.Cells(rw, colMap("ChargeDescription")).Value Else valChargeDesc = ""
+            If colMap.Exists("Amount") Then valAmount = wsSource.Cells(rw, colMap("Amount")).Value Else valAmount = ""
+'            If colMap.Exists("Amount") Then
+'                valAmount = wsSource.Cells(rw, colMap("Amount")).Value
+'                ' Remove $ and commas, convert to number
+'                If IsNumeric(valAmount) = False Then
+'                    valAmount = Replace(valAmount, "$", "")
+'                    valAmount = Replace(valAmount, ",", "")
+'                End If
+'                valAmount = val(valAmount) ' convert to numeric
+'            Else
+'                valAmount = 0
+'            End If
+            If colMap.Exists("Instances") Then valInstances = wsSource.Cells(rw, colMap("Instances")).Value Else valInstances = ""
+            If colMap.Exists("Tax") Then valTax = wsSource.Cells(rw, colMap("Tax")).Value Else valTax = ""
+            If colMap.Exists("Recurring") Then valRec = wsSource.Cells(rw, colMap("Recurring")).Value Else valRec = ""
+            If colMap.Exists("Required") Then valReq = wsSource.Cells(rw, colMap("Required")).Value Else valReq = ""
+            If colMap.Exists("Modify") Then valMod = wsSource.Cells(rw, colMap("Modify")).Value Else valMod = ""
+            If colMap.Exists("MonthsToStart") Then valMonthStart = wsSource.Cells(rw, colMap("MonthsToStart")).Value Else valMonthStart = ""
+            If colMap.Exists("Duration") Then valDuration = wsSource.Cells(rw, colMap("Duration")).Value Else valDuration = ""
+            If colMap.Exists("Roommate") Then valRoommate = wsSource.Cells(rw, colMap("Roommate")).Value Else valRoommate = ""
+            If colMap.Exists("Spouse") Then valSpouse = wsSource.Cells(rw, colMap("Spouse")).Value Else valSpouse = ""
+            If colMap.Exists("Guarantor") Then valGuar = wsSource.Cells(rw, colMap("Guarantor")).Value Else valGuar = ""
+            If colMap.Exists("Other") Then valOther = wsSource.Cells(rw, colMap("Other")).Value Else valOther = ""
+            ' Stop if ChargeCode and ChargeDescription empty
+            If Trim(valChargeCode) = "" And Trim(valChargeDesc) = "" Then Exit For
+            For Each uType In dictUnitTypes.keys
+                wsETL.Cells(r, 1).Value = uType              ' UnitType_Code
+                wsETL.Cells(r, 2).Value = chargeTypeCode     ' ChargeType (-2 App, -1 MoveIn, 0 MoveOut)
+                wsETL.Cells(r, 3).Value = valChargeCode      ' ChargeCode
+                wsETL.Cells(r, 4).Value = valAmount           ' Amount
+                wsETL.Cells(r, 5).Value = valInstances        ' Instances
+                wsETL.Cells(r, 6).Value = IIf(IsNonEmpty(valTax), -1, "")          ' Tax
+                wsETL.Cells(r, 7).Value = IIf(IsNonEmpty(valRec), -1, "")          ' Recurring
+                wsETL.Cells(r, 8).Value = IIf(IsNonEmpty(valReq), -1, "")          ' Required
+                wsETL.Cells(r, 9).Value = IIf(IsNonEmpty(valMod), -1, "")          ' Modify
+                If chargeTypeCode = -1 Then
+                    wsETL.Cells(r, 10).Value = valMonthStart ' Months_to_Start only for Move-In charges
+                    wsETL.Cells(r, 11).Value = valDuration   ' Duration only for Move-In charges
+                Else
+                    wsETL.Cells(r, 10).ClearContents
+                    wsETL.Cells(r, 11).ClearContents
+                End If
+                wsETL.Cells(r, 12).ClearContents ' RentObject blank
+                wsETL.Cells(r, 13).ClearContents ' Remarks blank
+                wsETL.Cells(r, 14).Value = IIf(IsNonEmpty(valRoommate), -1, "")
+                wsETL.Cells(r, 15).Value = IIf(IsNonEmpty(valSpouse), -1, "")
+                wsETL.Cells(r, 16).Value = IIf(IsNonEmpty(valGuar), -1, "")
+                wsETL.Cells(r, 17).Value = IIf(IsNonEmpty(valOther), -1, "")
+                r = r + 1
+            Next uType
+        Next rw
+        WriteChargeRows = r
+    End Function
+'-------------------------------------------------
+' Macro: Generate ETL_ResUnitTypeDetails Excel (Overwrite if exists)
+'-------------------------------------------------
+Sub Generate_ETL_ResUnitTypeDetails_CSV_Direct()
+    On Error GoTo ErrHandler
+    Dim wbThis As Workbook
+    Dim wsMain As Worksheet
+    Dim wsComm As Worksheet
+    Dim folderPath As String
+    Dim xlsxFullPath As String
+    Dim lastRow As Long
+    Dim lastSlashPos As Long
+    Dim wasHidden As Boolean
+    Dim lastCell As Range
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Set wbThis = ThisWorkbook
+    Set wsMain = wbThis.Sheets("Main_Filter")
+    '--- Get property code and folder path directly (no validation) ---
+    folderPath = Trim(wsMain.Range("C8").Value)
+    lastSlashPos = InStrRev(folderPath, "\")
+    If lastSlashPos > 0 Then folderPath = Left(folderPath, lastSlashPos)
+    If Right(folderPath, 1) <> "\" Then folderPath = folderPath & "\"
+    '--- Reference ETL_CommUnits sheet ---
+    On Error Resume Next
+    Set wsComm = wbThis.Sheets("ETL_ResUnitTypeDetails")
+    On Error GoTo 0
+    If wsComm Is Nothing Then
+        MsgBox "ETL_ResUnitTypeDetails sheet not found.", vbCritical
+        GoTo CleanExit
+    End If
+    '--- Remember if the sheet was hidden ---
+    wasHidden = (wsComm.Visible <> xlSheetVisible)
+    wsComm.Visible = xlSheetVisible
+    '--- Check if there is any data ---
+    Set lastCell = wsComm.Cells.Find("*", SearchOrder:=xlByRows, SearchDirection:=xlPrevious)
+    If lastCell Is Nothing Or lastCell.Row < 3 Then
+        MsgBox "No data to export for ETL Object UnitTypeCharges.", vbExclamation
+        GoTo RestoreVisibility
+    End If
+    lastRow = lastCell.Row
+    '--- Create temporary workbook for Excel ---
+    Dim wbTemp As Workbook, wsTemp As Worksheet
+    Set wbTemp = Workbooks.Add
+    Set wsTemp = wbTemp.Sheets(1)
+    '--- Copy title (row 1) and headers (row 2) ---
+    wsComm.Rows("1:2").Copy wsTemp.Rows(1)
+    '--- Copy data from row 3 onwards ---
+    wsComm.Rows("3:" & lastRow).Copy wsTemp.Rows(3)
+    '--- Construct Excel path ---
+    xlsxFullPath = folderPath & "ETL_All_ResUnitTypeDetails.xlsx"
+    '--- Delete existing Excel if exists ---
+    If Dir(xlsxFullPath) <> "" Then Kill xlsxFullPath
+    '--- Save new Excel ---
+    wbTemp.SaveAs fileName:=xlsxFullPath, FileFormat:=xlOpenXMLWorkbook, CreateBackup:=False
+    wbTemp.Close SaveChanges:=False
+    MsgBox "ETL_ResUnitTypeDetails Excel file generated successfully:" & vbCrLf & xlsxFullPath, vbInformation
+RestoreVisibility:
+    If wasHidden Then wsComm.Visible = xlSheetVeryHidden
+CleanExit:
+    Application.DisplayAlerts = True
+    Application.ScreenUpdating = True
+    Exit Sub
+ErrHandler:
+    MsgBox "Error: " & Err.Description, vbCritical
+    Resume RestoreVisibility
+End Sub
+Sub Clear_ETL_ResUnitTypeDetails()
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets("ETL_ResUnitTypeDetails")  ' Specify the sheet
+    ' Clear all data from row 3 downward
+    ws.Rows("3:" & ws.Rows.Count).ClearContents
+    ' Hide the sheet
+    ws.Visible = xlSheetHidden
+End Sub

@@ -1,0 +1,113 @@
+<div class="page">
+  <header class="page-header">
+    <div>
+      <h1>Source to Voyager Mapping</h1>
+    </div>
+    <div class="row-actions">
+      <label class="btn btn-outline">
+        Import
+        <input type="file" class="visually-hidden" accept=".json,.xlsx" (change)="onImport($event)" />
+      </label>
+      <button type="button" class="btn btn-outline" (click)="svc.exportJson()">Export JSON</button>
+      <button type="button" class="btn btn-outline" (click)="svc.exportReport()">Mapping report</button>
+      <button type="button" class="btn btn-primary" (click)="svc.save()">{{ svc.dirty() ? 'Save changes' : 'Save' }}</button>
+    </div>
+  </header>
+
+  <div class="tabs" role="tablist">
+    @for (s of svc.sets; track s.id) {
+      <button type="button" role="tab" class="tab" [class.active]="activeId() === s.id" [attr.aria-selected]="activeId() === s.id" (click)="activeId.set(s.id)">
+        {{ s.title }}
+        @if (issueCount(s.id) > 0) { <span class="chip chip-error">{{ issueCount(s.id) }}</span> }
+      </button>
+    }
+  </div>
+
+  <section class="card-surface card-pad">
+    <div class="set-head">
+      <div>
+        <h2 class="card-title">{{ active().title }}</h2>
+        <p class="muted">{{ active().description }}</p>
+      </div>
+      <div class="row-actions">
+        <button type="button" class="btn btn-ghost btn-sm" (click)="svc.resetSet(active().id)">Reset to workbook defaults</button>
+        <button type="button" class="btn btn-outline btn-sm" (click)="svc.addRow(active())">Add mapping</button>
+      </div>
+    </div>
+
+    @for (m of setLevelIssues(); track m) {
+      <div class="alert alert-error">{{ m }}</div>
+    }
+
+    <div class="table-scroll">
+      <table class="simple-table mapping-rows">
+        <thead>
+          <tr>
+            <th class="n">#</th>
+            <th>{{ active().sourceLabel }}</th>
+            <th>{{ active().targetLabel }}</th>
+            @for (f of active().flags; track f.key) { <th>{{ f.label }}</th> }
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of rows(); track $index; let i = $index) {
+            <tr>
+              <td class="n muted">{{ i + 1 }}</td>
+              <td><input class="form-control" [class.invalid]="rowIssues(i).length > 0" [value]="r.source" (input)="onText(i, 'source', $event)" [attr.aria-label]="active().sourceLabel + ' ' + (i + 1)" /></td>
+              <td>
+                <input class="form-control" [class.invalid]="rowIssues(i).length > 0" [value]="r.target" (input)="onText(i, 'target', $event)"
+                       [attr.list]="options().length ? 'targets-' + active().id : null" [attr.aria-label]="active().targetLabel + ' ' + (i + 1)" />
+              </td>
+              @for (f of active().flags; track f.key) {
+                <td>
+                  <select class="form-control" [value]="r.flags[f.key] || ''" (change)="onFlag(i, f.key, $event)">
+                    @for (o of f.options; track o) { <option [value]="o" [selected]="(r.flags[f.key] || '') === o">{{ o || '(blank)' }}</option> }
+                  </select>
+                </td>
+              }
+              <td class="act"><button type="button" class="btn btn-danger-ghost btn-sm" (click)="svc.removeRow(active().id, i)" aria-label="Remove mapping">Remove</button></td>
+            </tr>
+            @if (rowIssues(i).length > 0) {
+              <tr class="issue-row"><td></td><td [attr.colspan]="3 + active().flags.length" class="issue">{{ rowIssues(i).join(' ') }}</td></tr>
+            }
+          } @empty {
+            <tr><td [attr.colspan]="4 + active().flags.length" class="muted empty">No mappings yet. Add one or import a mapping file.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (options().length) {
+      <datalist [id]="'targets-' + active().id">
+        @for (o of options(); track o) { <option [value]="o"></option> }
+      </datalist>
+    }
+  </section>
+
+  <section class="card-surface card-pad">
+    <div class="set-head">
+      <h2 class="card-title">Mapping preview</h2>
+      <button type="button" class="btn btn-ghost btn-sm" (click)="showPreview.set(!showPreview())">{{ showPreview() ? 'Hide' : 'Show' }}</button>
+    </div>
+    @if (showPreview()) {
+      <div class="table-scroll">
+        <table class="simple-table preview">
+          <thead><tr><th>{{ active().etlSheet ? 'Voyager column' : active().targetLabel }}</th><th>{{ active().sourceLabel }}</th><th>Status</th></tr></thead>
+          <tbody>
+            @for (p of preview(); track $index) {
+              <tr>
+                <td>{{ p.target }} @if (p.required) { <span class="chip chip-error">required</span> }</td>
+                <td>{{ p.source || '-' }}</td>
+                <td>
+                  @if (p.state === 'mapped') { <span class="chip chip-ready">Mapped</span> }
+                  @else if (p.state === 'derived') { <span class="chip chip-info">Derived by macro</span> }
+                  @else { <span class="chip" [class.chip-error]="p.required">Not mapped</span> }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+</div>

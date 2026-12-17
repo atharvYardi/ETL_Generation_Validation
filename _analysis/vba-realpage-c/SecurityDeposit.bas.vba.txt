@@ -1,0 +1,762 @@
+Attribute VB_Name = "SecurityDeposit"
+Option Explicit
+Sub PullSecurityDepositData()
+    Dim wsSecurity As Worksheet
+    Dim wsTarget As Worksheet
+    Dim wbSource As Workbook
+    Dim wsSource As Worksheet
+    Dim reportPath As String
+    Dim propertyCode As String
+    Dim postMonth As String
+    Dim sourceMapping As Range
+    Dim targetMapping As Range
+    Dim i As Long, j As Long
+    Dim lastRow As Long
+    Dim sourceHeaders As Object
+    Dim headerRow As Long
+    Dim colIndex As Long
+    Dim targetRow As Long
+    Dim sourceRow As Long
+    Dim sourceLastRow As Long
+    Dim unitCode As String
+    Dim residentName As String
+    Dim tenantCode As String
+    Dim chargeCode As String
+    Dim depositAmount As Double
+    Dim depositType As String
+    Dim sourceCol As Variant
+    Dim targetCol As Variant
+    Dim mappingRow As Long
+    Dim chargeCodes(1 To 3) As String
+    Dim depositColumns(1 To 3) As String
+    Dim depositTargets(1 To 3) As String
+    ' Set references to worksheets
+    Set wsSecurity = ThisWorkbook.Worksheets("Security Deposit")
+    Set wsTarget = ThisWorkbook.Worksheets("ETL_FinDeposits")
+    ' Validate inputs
+    reportPath = Trim(wsSecurity.Range("C8").Value)
+    If reportPath = "" Or Dir(reportPath) = "" Then
+        MsgBox "Invalid or missing Security Deposit report path.", vbCritical
+        Exit Sub
+    End If
+    propertyCode = Trim(wsSecurity.Range("C11").Value)
+    If propertyCode = "" Then
+        MsgBox "Missing Property Code.", vbCritical
+        Exit Sub
+    End If
+    postMonth = Trim(wsSecurity.Range("C13").Value)
+    If postMonth = "" Then
+        MsgBox "Missing Post Month.", vbCritical
+        Exit Sub
+    End If
+    ' Get charge codes
+    chargeCodes(1) = Trim(wsSecurity.Range("J11").Value) ' Security Deposit Charge Code
+    chargeCodes(2) = Trim(wsSecurity.Range("J12").Value) ' Pet Deposit Charge Code
+    chargeCodes(3) = Trim(wsSecurity.Range("J13").Value) ' Other Deposit Charge Code
+    ' Get mapping ranges
+    Set sourceMapping = wsSecurity.Range("P4:P17")
+    Set targetMapping = wsSecurity.Range("Q4:Q17")
+    ' Deposit column mappings
+    depositColumns(1) = "Required Unit Deposit"
+    depositColumns(2) = "Required Pet Deposit"
+    depositColumns(3) = "Required Other Deposit"
+    depositTargets(1) = "Security Deposit Amount"
+    depositTargets(2) = "Pet Deposit Amount"
+    depositTargets(3) = "Other Deposit Amount"
+    ' Unhide target sheet
+    wsTarget.Visible = xlSheetVisible
+    ' Clear existing data from row 3 onwards
+    lastRow = wsTarget.Cells(wsTarget.Rows.Count, 1).End(xlUp).Row
+    If lastRow >= 3 Then
+        wsTarget.Range("A3:N" & lastRow).Clear
+        wsTarget.Range("A3:N" & lastRow).Interior.ColorIndex = xlNone
+    End If
+    ' Open source workbook
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    On Error GoTo ErrorHandler
+    Set wbSource = Workbooks.Open(reportPath, ReadOnly:=True)
+    Set wsSource = wbSource.Worksheets(1) ' First sheet
+    ' Find header row dynamically
+    headerRow = FindHeaderRow(wsSource)
+    If headerRow = 0 Then
+        MsgBox "Could not find column headers in source file.", vbCritical
+        GoTo CleanUp
+    End If
+    ' Create dictionary for source column indices
+    Set sourceHeaders = CreateObject("Scripting.Dictionary")
+    Call MapSourceHeaders(wsSource, headerRow, sourceHeaders)
+    ' Get required column indices
+    Dim residentNameCol As Long, unitNumberCol As Long
+    Dim moveInDateCol As Long, depositCols(1 To 3) As Long
+    Dim depositNumberCol As Long, fromDateCol As Long, toDateCol As Long
+    Dim invoiceDateCol As Long, notesCol As Long, companyCol As Long, fundingEntityCol As Long
+    ' Get required columns from mapping table dynamically
+    ' Look up target column names in Q column and get corresponding source column names from P column
+    Dim residentNameSource As String, unitNumberSource As String
+    Dim moveInDateSource As String
+    Dim depositSourceNames(1 To 3) As String
+    ' Get source column names by looking up target column names in mapping table
+    residentNameSource = GetSourceColumnFromMapping(sourceMapping, targetMapping, "Resident Name")
+    unitNumberSource = GetSourceColumnFromMapping(sourceMapping, targetMapping, "Unit Code")
+    moveInDateSource = GetSourceColumnFromMapping(sourceMapping, targetMapping, "Invoice_Date")
+    depositSourceNames(1) = GetSourceColumnFromMapping(sourceMapping, targetMapping, "Security Deposit Amount")
+    depositSourceNames(2) = GetSourceColumnFromMapping(sourceMapping, targetMapping, "Pet Deposit Amount")
+    depositSourceNames(3) = GetSourceColumnFromMapping(sourceMapping, targetMapping, "Other Deposit Amount")
+    ' If mapping is empty, use default names as fallback
+    If residentNameSource = "" Then residentNameSource = "Resident HouseHold Name"
+    If unitNumberSource = "" Then unitNumberSource = "Unit Number"
+    If moveInDateSource = "" Then moveInDateSource = "Move-In Date"
+    ' Get column indices from source file
+    residentNameCol = GetColumnIndex(sourceHeaders, residentNameSource)
+    unitNumberCol = GetColumnIndex(sourceHeaders, unitNumberSource)
+    moveInDateCol = GetColumnIndex(sourceHeaders, moveInDateSource)
+    ' Validate mapping table has values for deposit columns
+    If depositSourceNames(1) = "" And depositSourceNames(2) = "" And depositSourceNames(3) = "" Then
+        MsgBox "Deposit column names are empty in mapping table. Please check the mapping for Security Deposit Amount, Pet Deposit Amount, and Other Deposit Amount.", vbCritical
+        GoTo CleanUp
+    End If
+    depositCols(1) = GetColumnIndex(sourceHeaders, depositSourceNames(1))
+    depositCols(2) = GetColumnIndex(sourceHeaders, depositSourceNames(2))
+    depositCols(3) = GetColumnIndex(sourceHeaders, depositSourceNames(3))
+    ' Validate that at least one deposit column was found
+    If depositCols(1) = 0 And depositCols(2) = 0 And depositCols(3) = 0 Then
+        Dim errorMsg As String
+        Dim found1 As String, found2 As String, found3 As String
+        found1 = IIf(depositCols(1) > 0, "Yes", "No")
+        found2 = IIf(depositCols(2) > 0, "Yes", "No")
+        found3 = IIf(depositCols(3) > 0, "Yes", "No")
+        errorMsg = "Could not find any deposit columns in source file." & vbCrLf & vbCrLf
+        errorMsg = errorMsg & "Looking for:" & vbCrLf
+        errorMsg = errorMsg & "1. " & depositSourceNames(1) & " (found: " & found1 & ")" & vbCrLf
+        errorMsg = errorMsg & "2. " & depositSourceNames(2) & " (found: " & found2 & ")" & vbCrLf
+        errorMsg = errorMsg & "3. " & depositSourceNames(3) & " (found: " & found3 & ")" & vbCrLf
+        errorMsg = errorMsg & vbCrLf & "Please check the mapping table and source file column headers."
+        MsgBox errorMsg, vbCritical
+        GoTo CleanUp
+    End If
+    ' Validate required columns
+    If residentNameCol = 0 Then
+        MsgBox "Could not find column: " & residentNameSource & " in source file.", vbCritical
+        GoTo CleanUp
+    End If
+    If unitNumberCol = 0 Then
+        MsgBox "Could not find column: " & unitNumberSource & " in source file.", vbCritical
+        GoTo CleanUp
+    End If
+    ' Diagnostic: Show what columns were found (commented out - uncomment for debugging)
+    ' Dim diagMsg As String
+    ' diagMsg = "Column Detection Results:" & vbCrLf & vbCrLf
+    ' diagMsg = diagMsg & "Resident Name: Column " & residentNameCol & " (" & residentNameSource & ")" & vbCrLf
+    ' diagMsg = diagMsg & "Unit Number: Column " & unitNumberCol & " (" & unitNumberSource & ")" & vbCrLf
+    ' diagMsg = diagMsg & "Deposit 1 (Unit): Column " & depositCols(1) & " (" & depositSourceNames(1) & ")" & vbCrLf
+    ' diagMsg = diagMsg & "Deposit 2 (Pet): Column " & depositCols(2) & " (" & depositSourceNames(2) & ")" & vbCrLf
+    ' diagMsg = diagMsg & "Deposit 3 (Other): Column " & depositCols(3) & " (" & depositSourceNames(3) & ")" & vbCrLf
+    ' diagMsg = diagMsg & "Header Row: " & headerRow & vbCrLf
+    ' MsgBox diagMsg, vbInformation, "Debug Info - Column Detection"
+    ' Get optional columns from mapping
+    depositNumberCol = GetColumnIndexFromMapping(sourceHeaders, sourceMapping, targetMapping, "DepositNumber")
+    fromDateCol = GetColumnIndexFromMapping(sourceHeaders, sourceMapping, targetMapping, "FromDate")
+    toDateCol = GetColumnIndexFromMapping(sourceHeaders, sourceMapping, targetMapping, "ToDate")
+    invoiceDateCol = GetColumnIndexFromMapping(sourceHeaders, sourceMapping, targetMapping, "Invoice_Date")
+    notesCol = GetColumnIndexFromMapping(sourceHeaders, sourceMapping, targetMapping, "Notes")
+    companyCol = GetColumnIndexFromMapping(sourceHeaders, sourceMapping, targetMapping, "Company")
+    fundingEntityCol = GetColumnIndexFromMapping(sourceHeaders, sourceMapping, targetMapping, "FundingEntity")
+    ' Find last data row - use the rightmost column that has data
+    Dim maxCol As Long
+    maxCol = wsSource.Cells(headerRow, wsSource.Columns.Count).End(xlToLeft).Column
+    sourceLastRow = wsSource.Cells(wsSource.Rows.Count, maxCol).End(xlUp).Row
+    ' Also check using resident name column
+    Dim lastRowByName As Long
+    lastRowByName = wsSource.Cells(wsSource.Rows.Count, residentNameCol).End(xlUp).Row
+    If lastRowByName > sourceLastRow Then sourceLastRow = lastRowByName
+    If sourceLastRow <= headerRow Then
+        MsgBox "No data found in source file.", vbInformation
+        GoTo CleanUp
+    End If
+    ' Process data row by row
+    ' For each resident, we will create separate rows for each deposit type (Unit, Pet, Other)
+    ' that has a non-zero amount. This transforms column-wise data to row-wise format.
+    targetRow = 3
+    Dim recordCount As Long
+    recordCount = 0
+    For sourceRow = headerRow + 1 To sourceLastRow
+        ' Get resident name and unit code
+        residentName = Trim(wsSource.Cells(sourceRow, residentNameCol).Value)
+        unitCode = Trim(wsSource.Cells(sourceRow, unitNumberCol).Value)
+        ' Skip if no resident name
+        If residentName = "" Then GoTo NextSourceRow
+        ' Process each deposit type (1=Unit Deposit, 2=Pet Deposit, 3=Other Deposit)
+        ' This loop ensures we create a separate row for each non-zero deposit
+        For i = 1 To 3
+            ' Check if this deposit column exists in source
+            If depositCols(i) > 0 Then
+                ' Get the deposit amount from the source cell
+                ' Use Value2 to get raw numeric value (better for formatted numbers)
+                Dim cellValue As Variant
+                cellValue = wsSource.Cells(sourceRow, depositCols(i)).Value2
+                depositAmount = GetNumericValue(cellValue)
+                ' Only process if amount > 0 (skip zero amounts)
+                If depositAmount > 0 Then
+                    ' Build Tenant_Code (external reference: letters and digits only)
+                    tenantCode = BuildTenantCode(unitCode, residentName)
+                    tenantCode = Common.StripToAlphanumeric(tenantCode)
+                    ' Get charge code
+                    chargeCode = chargeCodes(i)
+                    If chargeCode = "" Then chargeCode = ""
+                    ' Write to target sheet
+                    wsTarget.Cells(targetRow, 1).Value = tenantCode ' Tenant_Code
+                    wsTarget.Cells(targetRow, 2).Value = chargeCode ' Charge_Code
+                    ' DepositNumber
+                    If depositNumberCol > 0 Then
+                        wsTarget.Cells(targetRow, 3).Value = wsSource.Cells(sourceRow, depositNumberCol).Value
+                    End If
+                    ' Amount - format to 2 decimal places
+                    wsTarget.Cells(targetRow, 4).Value = depositAmount
+                    wsTarget.Cells(targetRow, 4).NumberFormat = "0.00"
+                    wsTarget.Cells(targetRow, 5).Value = propertyCode ' Property_Code
+                    ' VatTranType (blank)
+                    wsTarget.Cells(targetRow, 6).Value = ""
+                    ' FromDate - format to mm/dd/yyyy
+                    If fromDateCol > 0 Then
+                        wsTarget.Cells(targetRow, 7).Value = FormatInvoiceDate(wsSource.Cells(sourceRow, fromDateCol).Value)
+                    End If
+                    If wsTarget.Cells(targetRow, 7).Value <> "" Then
+                        wsTarget.Cells(targetRow, 7).NumberFormat = "mm/dd/yyyy"
+                    End If
+                    ' ToDate - format to mm/dd/yyyy
+                    If toDateCol > 0 Then
+                        wsTarget.Cells(targetRow, 8).Value = FormatInvoiceDate(wsSource.Cells(sourceRow, toDateCol).Value)
+                    End If
+                    If wsTarget.Cells(targetRow, 8).Value <> "" Then
+                        wsTarget.Cells(targetRow, 8).NumberFormat = "mm/dd/yyyy"
+                    End If
+                    ' Post_Month - format to mm/yyyy
+                    wsTarget.Cells(targetRow, 9).Value = FormatPostMonth(postMonth)
+                    wsTarget.Cells(targetRow, 9).NumberFormat = "mm/dd/yyyy"
+                    ' Invoice_Date - format to mm/dd/yyyy
+                    ' Only pull data if source column is specified in mapping table
+                    If invoiceDateCol > 0 Then
+                        wsTarget.Cells(targetRow, 10).Value = FormatInvoiceDate(wsSource.Cells(sourceRow, invoiceDateCol).Value)
+                        If wsTarget.Cells(targetRow, 10).Value <> "" Then
+                            wsTarget.Cells(targetRow, 10).NumberFormat = "mm/dd/yyyy"
+                        End If
+                    End If
+                    wsTarget.Cells(targetRow, 11).Value = "1" ' IsReverse_JE
+                    ' Notes
+                    If notesCol > 0 Then
+                        wsTarget.Cells(targetRow, 12).Value = wsSource.Cells(sourceRow, notesCol).Value
+                    Else
+                        wsTarget.Cells(targetRow, 12).Value = "Beginning Balance Deposit"
+                    End If
+                    ' Company
+                    If companyCol > 0 Then
+                        wsTarget.Cells(targetRow, 13).Value = wsSource.Cells(sourceRow, companyCol).Value
+                    End If
+                    ' FundingEntity
+                    If fundingEntityCol > 0 Then
+                        wsTarget.Cells(targetRow, 14).Value = wsSource.Cells(sourceRow, fundingEntityCol).Value
+                    End If
+                    targetRow = targetRow + 1
+                    recordCount = recordCount + 1
+                End If
+            End If
+        Next i
+NextSourceRow:
+    Next sourceRow
+    MsgBox "ETL_FinDeposits ETL populated successfully.", vbInformation
+CleanUp:
+    If Not wbSource Is Nothing Then
+        wbSource.Close SaveChanges:=False
+    End If
+    Application.DisplayAlerts = True
+    Application.ScreenUpdating = True
+    Exit Sub
+ErrorHandler:
+    MsgBox "Error: " & Err.Description, vbCritical
+    GoTo CleanUp
+End Sub
+Function FindHeaderRow(ws As Worksheet) As Long
+    Dim i As Long, j As Long
+    Dim cellValue As String
+    Dim searchTerms As Variant
+    Dim foundCount As Long
+    Dim maxRow As Long
+    Dim combinedText As String
+    Dim rowOffset As Long
+    Dim maxRowsToCheck As Long
+    searchTerms = Array("Resident HouseHold Name", "Resident Household Name", "Resident Name", "Unit Number", "Required Unit Deposit", "Required Pet Deposit", "Required Other Deposit")
+    maxRow = ws.Cells(ws.Rows.Count, 1).End(xlUp).Row
+    If maxRow > 50 Then maxRow = 50 ' Limit search to first 50 rows
+    For i = 1 To maxRow
+        foundCount = 0
+        maxRowsToCheck = 5 ' Check up to 5 rows for split headers
+        If i + maxRowsToCheck > ws.Rows.Count Then
+            maxRowsToCheck = ws.Rows.Count - i
+        End If
+        For j = 1 To ws.Cells(i, ws.Columns.Count).End(xlToLeft).Column
+            ' Combine text from multiple rows in the same column
+            combinedText = ""
+            For rowOffset = 0 To maxRowsToCheck - 1
+                cellValue = Trim(ws.Cells(i + rowOffset, j).Value)
+                ' Handle line breaks within cell
+                If InStr(1, cellValue, Chr(10)) > 0 Then
+                    cellValue = Replace(cellValue, Chr(10), " ")
+                End If
+                If InStr(1, cellValue, Chr(13)) > 0 Then
+                    cellValue = Replace(cellValue, Chr(13), " ")
+                End If
+                If cellValue <> "" Then
+                    If combinedText <> "" Then
+                        combinedText = combinedText & " " & cellValue
+                    Else
+                        combinedText = cellValue
+                    End If
+                End If
+            Next rowOffset
+            ' Clean up extra spaces
+            combinedText = Trim(combinedText)
+            Do While InStr(1, combinedText, "  ") > 0
+                combinedText = Replace(combinedText, "  ", " ")
+            Loop
+            If combinedText <> "" Then
+                Dim term As Variant
+                For Each term In searchTerms
+                    ' Check if search term appears in combined text
+                    If InStr(1, combinedText, term, vbTextCompare) > 0 Then
+                        foundCount = foundCount + 1
+                        Exit For
+                    End If
+                Next term
+            End If
+        Next j
+        ' If we found at least 2 matching headers, this is likely the header row
+        If foundCount >= 2 Then
+            FindHeaderRow = i
+            Exit Function
+        End If
+    Next i
+    FindHeaderRow = 0
+End Function
+Sub MapSourceHeaders(ws As Worksheet, headerRow As Long, headersDict As Object)
+    Dim j As Long
+    Dim headerText As String
+    Dim lastCol As Long
+    Dim maxRowsToCheck As Long
+    Dim rowOffset As Long
+    Dim cellValue As String
+    Dim combinedText As String
+    ' Find the rightmost column with data
+    lastCol = ws.Cells(headerRow, ws.Columns.Count).End(xlToLeft).Column
+    ' Check up to 5 rows for split headers (headerRow, headerRow+1, headerRow+2, headerRow+3, headerRow+4)
+    maxRowsToCheck = 5
+    If headerRow + maxRowsToCheck > ws.Rows.Count Then
+        maxRowsToCheck = ws.Rows.Count - headerRow
+    End If
+    For j = 1 To lastCol
+        combinedText = ""
+        ' Combine text from multiple rows in the same column
+        For rowOffset = 0 To maxRowsToCheck - 1
+            cellValue = Trim(ws.Cells(headerRow + rowOffset, j).Value)
+            ' Handle line breaks within cell (Chr(10) or Chr(13))
+            If InStr(1, cellValue, Chr(10)) > 0 Then
+                cellValue = Replace(cellValue, Chr(10), " ")
+            End If
+            If InStr(1, cellValue, Chr(13)) > 0 Then
+                cellValue = Replace(cellValue, Chr(13), " ")
+            End If
+            ' Add to combined text if not empty
+            If cellValue <> "" Then
+                If combinedText <> "" Then
+                    combinedText = combinedText & " " & cellValue
+                Else
+                    combinedText = cellValue
+                End If
+            End If
+        Next rowOffset
+        ' Clean up the combined text (remove extra spaces)
+        combinedText = Trim(combinedText)
+        Do While InStr(1, combinedText, "  ") > 0
+            combinedText = Replace(combinedText, "  ", " ")
+        Loop
+        If combinedText <> "" Then
+            ' Store with original case
+            headersDict(combinedText) = j
+            ' Store with uppercase for case-insensitive lookup
+            headersDict(UCase(combinedText)) = j
+            ' Store normalized version (trimmed)
+            headersDict(Application.WorksheetFunction.Trim(combinedText)) = j
+        End If
+    Next j
+End Sub
+Function GetColumnIndex(headersDict As Object, headerName As String) As Long
+    Dim key As Variant
+    Dim searchName As String
+    Dim normalizedSearch As String
+    Dim normalizedKey As String
+    ' Normalize search name: remove extra spaces, convert to uppercase
+    searchName = Trim(headerName)
+    Do While InStr(1, searchName, "  ") > 0
+        searchName = Replace(searchName, "  ", " ")
+    Loop
+    normalizedSearch = UCase(searchName)
+    ' Try exact match first
+    If headersDict.exists(normalizedSearch) Then
+        GetColumnIndex = headersDict(normalizedSearch)
+        Exit Function
+    End If
+    ' Try word-by-word matching for split headers
+    ' Normalize both search term and dictionary keys by removing all spaces
+    Dim searchNoSpaces As String
+    searchNoSpaces = Replace(normalizedSearch, " ", "")
+    For Each key In headersDict.keys
+        ' Normalize key
+        normalizedKey = UCase(Trim(CStr(key)))
+        Do While InStr(1, normalizedKey, "  ") > 0
+            normalizedKey = Replace(normalizedKey, "  ", " ")
+        Loop
+        ' Try exact match
+        If normalizedKey = normalizedSearch Then
+            GetColumnIndex = headersDict(key)
+            Exit Function
+        End If
+        ' Try matching without spaces (handles "Required Pet Deposit" vs "RequiredPetDeposit")
+        If Replace(normalizedKey, " ", "") = searchNoSpaces Then
+            GetColumnIndex = headersDict(key)
+            Exit Function
+        End If
+        ' Try partial match - check if all words in search term appear in key
+        Dim searchWords() As String
+        Dim keyWords() As String
+        Dim allWordsFound As Boolean
+        Dim wordIdx As Long
+        searchWords = Split(normalizedSearch, " ")
+        allWordsFound = True
+        For wordIdx = 0 To UBound(searchWords)
+            If searchWords(wordIdx) <> "" Then
+                If InStr(1, normalizedKey, searchWords(wordIdx), vbTextCompare) = 0 Then
+                    allWordsFound = False
+                    Exit For
+                End If
+            End If
+        Next wordIdx
+        If allWordsFound And UBound(searchWords) >= 0 Then
+            GetColumnIndex = headersDict(key)
+            Exit Function
+        End If
+        ' Try reverse - check if all words in key appear in search term
+        keyWords = Split(normalizedKey, " ")
+        allWordsFound = True
+        For wordIdx = 0 To UBound(keyWords)
+            If keyWords(wordIdx) <> "" Then
+                If InStr(1, normalizedSearch, keyWords(wordIdx), vbTextCompare) = 0 Then
+                    allWordsFound = False
+                    Exit For
+                End If
+            End If
+        Next wordIdx
+        If allWordsFound And UBound(keyWords) >= 0 Then
+            GetColumnIndex = headersDict(key)
+            Exit Function
+        End If
+    Next key
+    GetColumnIndex = 0
+End Function
+Function GetSourceColumnFromMapping(sourceMapping As Range, targetMapping As Range, targetName As String) As String
+    Dim i As Long
+    Dim sourceColName As String
+    Dim targetColName As String
+    ' Look through the mapping table to find the target column name
+    ' and return the corresponding source column name
+    For i = 1 To sourceMapping.Rows.Count
+        targetColName = Trim(CStr(targetMapping.Cells(i, 1).Value))
+        If UCase(targetColName) = UCase(targetName) Then
+            sourceColName = Trim(CStr(sourceMapping.Cells(i, 1).Value))
+            GetSourceColumnFromMapping = sourceColName
+            Exit Function
+        End If
+    Next i
+    ' If not found, return empty string
+    GetSourceColumnFromMapping = ""
+End Function
+Function GetColumnIndexFromMapping(headersDict As Object, sourceMapping As Range, targetMapping As Range, targetName As String) As Long
+    Dim i As Long
+    Dim sourceColName As String
+    Dim targetColName As String
+    For i = 1 To sourceMapping.Rows.Count
+        targetColName = Trim(targetMapping.Cells(i, 1).Value)
+        If UCase(targetColName) = UCase(targetName) Then
+            sourceColName = Trim(sourceMapping.Cells(i, 1).Value)
+            If sourceColName <> "" Then
+                GetColumnIndexFromMapping = GetColumnIndex(headersDict, sourceColName)
+                Exit Function
+            End If
+        End If
+    Next i
+    GetColumnIndexFromMapping = 0
+End Function
+Function BuildTenantCode(unitCode As String, residentName As String) As String
+    Dim nameParts() As String
+    Dim firstName As String, lastName As String
+    Dim i As Long
+    Dim commaPos As Long
+    ' Handle name with comma: "Last, First Middle"
+    commaPos = InStr(1, residentName, ",")
+    If commaPos > 0 Then
+        ' Split at comma
+        Dim lastNamePart As String, firstNamePart As String
+        lastNamePart = Trim(Left(residentName, commaPos - 1)) ' Part before comma - trim start/end spaces only
+        firstNamePart = Trim(Mid(residentName, commaPos + 1)) ' Part after comma
+        ' Examples:
+        ' "Delgado Tostado, Cynthia" -> Unit + "Delgado TostadoCynthia"
+        ' "Delgado Tostado, Cynthia c" -> Unit + "Delgado TostadoCynthia" (remove single char)
+        ' "Delgado Tostado, Cynthia cc" -> Unit + "Delgado TostadoCynthia cc" (keep multiple chars)
+        ' "Delgado, Cynthia cc" -> Unit + "DelgadoCynthia cc"
+        Dim firstNameWords() As String
+        firstNameWords = Split(firstNamePart, " ")
+        If UBound(firstNameWords) >= 0 Then
+            ' Get first word of first name (remove spaces)
+            Dim firstWord As String
+            firstWord = Trim(firstNameWords(0))
+            ' Build: unitCode + lastNamePart (keep internal spaces, trim start/end) + firstWord
+            BuildTenantCode = unitCode & lastNamePart & firstWord
+            ' Check if there's more after the first word
+            If UBound(firstNameWords) > 0 Then
+                Dim restOfName As String
+                ' Get everything after the first word
+                restOfName = Trim(Mid(firstNamePart, Len(Trim(firstNameWords(0))) + 1))
+                ' If rest is a single character, remove it; otherwise keep it
+                If Len(restOfName) = 1 Then
+                    ' Single character - remove it (don't add to result)
+                ElseIf Len(restOfName) > 1 Then
+                    ' Multiple characters - keep it
+                    BuildTenantCode = BuildTenantCode & restOfName
+                End If
+            End If
+        Else
+            ' No first name words, just use last name + first name (no spaces in first name part)
+            BuildTenantCode = unitCode & lastNamePart & Replace(firstNamePart, " ", "")
+        End If
+    Else
+        ' No comma: take first word as first name, rest as last name
+        nameParts = Split(residentName, " ")
+        If UBound(nameParts) >= 0 Then
+            firstName = nameParts(0)
+            lastName = ""
+            For i = 1 To UBound(nameParts)
+                If lastName <> "" Then lastName = lastName & " "
+                lastName = lastName & nameParts(i)
+            Next i
+            BuildTenantCode = unitCode & lastName & Replace(firstName, " ", "")
+        Else
+            BuildTenantCode = unitCode & Replace(residentName, " ", "")
+        End If
+    End If
+End Function
+Function GetNumericValue(cellValue As Variant) As Double
+    Dim strValue As String
+    Dim numValue As Double
+    If IsNumeric(cellValue) Then
+        GetNumericValue = CDbl(cellValue)
+    Else
+        strValue = Trim(CStr(cellValue))
+        ' Remove currency symbols, commas, parentheses
+        strValue = Replace(strValue, "$", "")
+        strValue = Replace(strValue, ",", "")
+        strValue = Replace(strValue, "(", "-")
+        strValue = Replace(strValue, ")", "")
+        If IsNumeric(strValue) Then
+            GetNumericValue = CDbl(strValue)
+        Else
+            GetNumericValue = 0
+        End If
+    End If
+End Function
+Function FormatPostMonth(postMonthValue As Variant) As Variant
+    Dim dateValue As Date
+    Dim strValue As String
+    strValue = Trim(CStr(postMonthValue))
+    ' Try to parse as date
+    If IsDate(strValue) Then
+        dateValue = CDate(strValue)
+        FormatPostMonth = Format(dateValue, "mm/yyyy")
+    Else
+        ' If it's already in mm/yyyy format or similar, try to convert
+        ' Handle formats like "01/2024", "1/2024", "2024-01", etc.
+        If InStr(1, strValue, "/") > 0 Then
+            Dim parts() As String
+            parts = Split(strValue, "/")
+            If UBound(parts) = 1 Then
+                ' Format as mm/yyyy
+                FormatPostMonth = Format(CLng(parts(0)), "00") & "/" & parts(1)
+            Else
+                FormatPostMonth = strValue
+            End If
+        Else
+            FormatPostMonth = strValue
+        End If
+    End If
+End Function
+Function FormatInvoiceDate(dateValue As Variant) As Variant
+    Dim dateVal As Date
+    Dim strValue As String
+    If IsEmpty(dateValue) Or IsNull(dateValue) Then
+        FormatInvoiceDate = ""
+        Exit Function
+    End If
+    strValue = Trim(CStr(dateValue))
+    If strValue = "" Then
+        FormatInvoiceDate = ""
+        Exit Function
+    End If
+    ' Try to parse as date
+    If IsDate(strValue) Then
+        dateVal = CDate(strValue)
+        FormatInvoiceDate = dateVal ' Return as date value, formatting will be applied via NumberFormat
+    Else
+        ' Return as is if not a valid date
+        FormatInvoiceDate = strValue
+    End If
+End Function
+Sub Generate_ETL_FinDeposits_CSV_Direct()
+    On Error GoTo ErrHandler
+    Dim wbThis As Workbook
+    Dim wsMain As Worksheet
+    Dim wsComm As Worksheet
+    Dim folderPath As String
+    Dim xlsxFullPath As String
+    Dim propertyCode As String
+    Dim lastRow As Long
+    Dim lastSlashPos As Long
+    Dim wasHidden As Boolean
+    Dim lastCell As Range
+    Dim i As Long
+    Dim cellValue As Variant
+    Dim formattedValue As String
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Set wbThis = ThisWorkbook
+    Set wsMain = wbThis.Sheets("Security Deposit")
+    '--- Get folder path directly (no validation) ---
+    propertyCode = Trim(wsMain.Range("C11").Value)
+    folderPath = Trim(wsMain.Range("C8").Value)
+    lastSlashPos = InStrRev(folderPath, "\")
+    If lastSlashPos > 0 Then folderPath = Left(folderPath, lastSlashPos)
+    If Right(folderPath, 1) <> "\" Then folderPath = folderPath & "\"
+    '--- Reference ETL_FinDeposits sheet ---
+    On Error Resume Next
+    Set wsComm = wbThis.Sheets("ETL_FinDeposits")
+    On Error GoTo 0
+    If wsComm Is Nothing Then
+        MsgBox "ETL_FinDeposits sheet not found.", vbCritical
+        GoTo CleanExit
+    End If
+    '--- Remember if the sheet was hidden ---
+    wasHidden = (wsComm.Visible <> xlSheetVisible)
+    wsComm.Visible = xlSheetVisible
+    '--- Check if there is any data ---
+    Set lastCell = wsComm.Cells.Find("*", SearchOrder:=xlByRows, SearchDirection:=xlPrevious)
+    If lastCell Is Nothing Or lastCell.Row < 3 Then
+        MsgBox "No data to export for ETL Object FinDeposits.", vbExclamation
+        GoTo RestoreVisibility
+    End If
+    lastRow = lastCell.Row
+    '--- Create temporary workbook for CSV ---
+    Dim wbTemp As Workbook, wsTemp As Worksheet
+    Set wbTemp = Workbooks.Add
+    Set wsTemp = wbTemp.Sheets(1)
+    '--- Copy title (row 1) and headers (row 2) ---
+    wsComm.Rows("1:2").Copy wsTemp.Rows(1)
+    '--- Copy data from row 3 onwards with formatting preservation ---
+    wsComm.Rows("3:" & lastRow).Copy wsTemp.Rows(3)
+    '--- Apply formatting to preserve in CSV ---
+    ' Column D = Amount (4) - format as 0.00
+    wsTemp.Range("D3:D" & lastRow).NumberFormat = "0.00"
+    ' Column G = FromDate (7) - format as mm/dd/yyyy
+    wsTemp.Range("G3:G" & lastRow).NumberFormat = "mm/dd/yyyy"
+    ' Column H = ToDate (8) - format as mm/dd/yyyy
+    wsTemp.Range("H3:H" & lastRow).NumberFormat = "mm/dd/yyyy"
+    ' Column I = Post_Month (9) - format as mm/yyyy
+    wsTemp.Range("I3:I" & lastRow).NumberFormat = "mm/yyyy"
+    ' Column J = Invoice_Date (10) - format as mm/dd/yyyy
+    wsTemp.Range("J3:J" & lastRow).NumberFormat = "mm/dd/yyyy"
+    '--- Convert formatted values to text strings to preserve formatting in CSV ---
+    ' CSV files use the underlying value, so we must convert to text with correct format
+    For i = 3 To lastRow
+        ' Amount (Column D) - format as 0.00
+        If wsTemp.Cells(i, 4).Value <> "" And IsNumeric(wsTemp.Cells(i, 4).Value) Then
+            wsTemp.Cells(i, 4).NumberFormat = "@" ' Set as text
+            wsTemp.Cells(i, 4).Value = Format(CDbl(wsTemp.Cells(i, 4).Value), "0.00")
+        End If
+        ' FromDate (Column G) - format as mm/dd/yyyy
+        If wsTemp.Cells(i, 7).Value <> "" Then
+            cellValue = wsTemp.Cells(i, 7).Value
+            If IsDate(cellValue) Then
+                wsTemp.Cells(i, 7).NumberFormat = "@" ' Set as text
+                wsTemp.Cells(i, 7).Value = Format(CDate(cellValue), "mm/dd/yyyy")
+            End If
+        End If
+        ' ToDate (Column H) - format as mm/dd/yyyy
+        If wsTemp.Cells(i, 8).Value <> "" Then
+            cellValue = wsTemp.Cells(i, 8).Value
+            If IsDate(cellValue) Then
+                wsTemp.Cells(i, 8).NumberFormat = "@" ' Set as text
+                wsTemp.Cells(i, 8).Value = Format(CDate(cellValue), "mm/dd/yyyy")
+            End If
+        End If
+        ' Post_Month (Column I) - format as mm/yyyy
+        If wsTemp.Cells(i, 9).Value <> "" Then
+            cellValue = wsTemp.Cells(i, 9).Value
+            wsTemp.Cells(i, 9).NumberFormat = "@" ' Set as text
+            If IsDate(cellValue) Then
+                wsTemp.Cells(i, 9).Value = Format(CDate(cellValue), "mm/dd/yyyy")
+            Else
+                ' Use FormatPostMonth function for string values
+                formattedValue = FormatPostMonth(cellValue)
+                wsTemp.Cells(i, 9).Value = formattedValue
+            End If
+        End If
+        ' Invoice_Date (Column J) - format as mm/dd/yyyy
+        If wsTemp.Cells(i, 10).Value <> "" Then
+            cellValue = wsTemp.Cells(i, 10).Value
+            If IsDate(cellValue) Then
+                wsTemp.Cells(i, 10).NumberFormat = "@" ' Set as text
+                wsTemp.Cells(i, 10).Value = Format(CDate(cellValue), "mm/dd/yyyy")
+            End If
+        End If
+    Next i
+    '--- Construct Excel file path ---
+    xlsxFullPath = folderPath & "ETL_FinDeposits_" & propertyCode & ".xlsx"
+    '--- Delete existing Excel file if exists ---
+    If Dir(xlsxFullPath) <> "" Then Kill xlsxFullPath
+    '--- Save new Excel file ---
+    wbTemp.SaveAs fileName:=xlsxFullPath, FileFormat:=xlOpenXMLWorkbook, CreateBackup:=False
+    wbTemp.Close SaveChanges:=False
+    MsgBox "ETL_FinDeposits Excel file generated successfully:" & vbCrLf & xlsxFullPath, vbInformation
+RestoreVisibility:
+    If wasHidden Then wsComm.Visible = xlSheetVeryHidden
+CleanExit:
+    Application.DisplayAlerts = True
+    Application.ScreenUpdating = True
+    Exit Sub
+ErrHandler:
+    MsgBox "Error: " & Err.Description, vbCritical
+    Resume RestoreVisibility
+End Sub
+Sub ClearFilterDataSD()
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets("Security Deposit")  ' <-- specify your sheet
+    ' Clear contents from specified merged cells
+    ws.Range("C8:K8").ClearContents
+    ws.Range("C11:D11").ClearContents
+    ws.Range("C13:D13").ClearContents
+End Sub
+Sub Clear_ETL_FinDeposits()
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets("ETL_FinDeposits")  ' Specify the sheet
+    ' Clear all data from row 3 downward
+    ws.Rows("3:" & ws.Rows.Count).ClearContents
+    ' Hide the sheet
+    ws.Visible = xlSheetHidden
+    MsgBox "ETL template cleared successfully.", vbInformation
+End Sub

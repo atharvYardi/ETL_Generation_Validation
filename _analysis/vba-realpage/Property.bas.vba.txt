@@ -1,0 +1,500 @@
+Attribute VB_Name = "Property"
+'-------------------------------------------------
+' Macro: Populate_ETL_CommProp (Smart Header Version - Final)
+'-------------------------------------------------
+Sub Populate_ETL_CommProp()
+    On Error GoTo ErrHandler
+    
+    Dim wbThis As Workbook
+    Dim wsProp As Worksheet
+    Dim wsTarget As Worksheet
+    Dim wbSource As Workbook
+    Dim wsSource As Worksheet
+    Dim filePath As String
+    Dim folderPath As String
+    Dim fName As String
+    Dim lastRow As Long, tgtRow As Long
+    Dim srcRow As Long
+    Dim affordableFlag As Boolean
+    Dim projectTypes As String
+    Dim stateVal As String
+    Dim colMap As Object
+    Dim colName As Variant
+    Dim headerRow As Long
+    
+    ' --- US State dictionary ---
+    Dim stateDict As Object
+    Set stateDict = CreateObject("Scripting.Dictionary")
+    With stateDict
+        .Add "Alabama", "AL": .Add "Alaska", "AK": .Add "Arizona", "AZ": .Add "Arkansas", "AR"
+        .Add "California", "CA": .Add "Colorado", "CO": .Add "Connecticut", "CT": .Add "Delaware", "DE"
+        .Add "Florida", "FL": .Add "Georgia", "GA": .Add "Hawaii", "HI": .Add "Idaho", "ID"
+        .Add "Illinois", "IL": .Add "Indiana", "IN": .Add "Iowa", "IA": .Add "Kansas", "KS"
+        .Add "Kentucky", "KY": .Add "Louisiana", "LA": .Add "Maine", "ME": .Add "Maryland", "MD"
+        .Add "Massachusetts", "MA": .Add "Michigan", "MI": .Add "Minnesota", "MN": .Add "Mississippi", "MS"
+        .Add "Missouri", "MO": .Add "Montana", "MT": .Add "Nebraska", "NE": .Add "Nevada", "NV"
+        .Add "New Hampshire", "NH": .Add "New Jersey", "NJ": .Add "New Mexico", "NM"
+        .Add "New York", "NY": .Add "North Carolina", "NC": .Add "North Dakota", "ND"
+        .Add "Ohio", "OH": .Add "Oklahoma", "OK": .Add "Oregon", "OR": .Add "Pennsylvania", "PA"
+        .Add "Rhode Island", "RI": .Add "South Carolina", "SC": .Add "South Dakota", "SD"
+        .Add "Tennessee", "TN": .Add "Texas", "TX": .Add "Utah", "UT": .Add "Vermont", "VT"
+        .Add "Virginia", "VA": .Add "Washington", "WA": .Add "West Virginia", "WV"
+        .Add "Wisconsin", "WI": .Add "Wyoming", "WY": .Add "District of Columbia", "DC"
+        .Add "Guam", "GU": .Add "Marshall Islands", "MH": .Add "Northern Mariana Island", "MP"
+        .Add "Puerto Rico", "PR": .Add "Virgin Islands", "VI": .Add "Armed Forces Americas", "AA"
+        .Add "Armed Forces Pacific", "AP"
+    End With
+    
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    
+    Set wbThis = ThisWorkbook
+    Set wsProp = wbThis.Sheets("Main_Filter")
+    Set wsTarget = wbThis.Sheets("ETL_CommProp")
+    
+    ' --- Get folder path ---
+    folderPath = Trim(wsProp.Range("C8").Value)
+    If Len(folderPath) = 0 Then
+        MsgBox "Invalid or missing Property Matrix folder path.", vbExclamation
+        GoTo ExitHandler
+    End If
+    
+    If Right(folderPath, 1) <> "\" Then folderPath = folderPath & "\"
+    
+    ' --- Keep original unhide behavior ---
+    wsTarget.Visible = xlSheetVisible
+    
+    ' --- Clear old rows ---
+    headerRow = 2
+    wsTarget.Rows(headerRow + 1 & ":" & wsTarget.Rows.Count).ClearContents
+    wsTarget.Rows(headerRow + 1 & ":" & wsTarget.Rows.Count).Interior.ColorIndex = xlNone
+    
+    ' --- Map ETL target headers ---
+    Set colMap = CreateObject("Scripting.Dictionary")
+    For Each colName In Array("Property_Code", "Country", "Addr1", "Addr2", "City", "State", "ZipCode", "Residential", "Affordable", "Project_Type")
+        colMap(colName) = Application.Match(colName, wsTarget.Rows(headerRow), 0)
+        If IsError(colMap(colName)) Then
+            MsgBox "Column '" & colName & "' not found in ETL_CommProp.", vbCritical
+            GoTo ExitHandler
+        End If
+    Next colName
+    
+    tgtRow = 3
+    
+    ' --- Loop through Excel files ---
+    fName = Dir(folderPath & "*.xls*")
+    If fName = "" Then
+        MsgBox "No Excel files found in: " & folderPath, vbExclamation
+        GoTo ExitHandler
+    End If
+    
+    Do While fName <> ""
+        
+        filePath = folderPath & fName
+        Set wbSource = Workbooks.Open(filePath, ReadOnly:=True)
+        
+        If Not wbSource Is Nothing Then
+            
+            Set wsSource = wbSource.Sheets(1)
+            
+            ' -----------------------------------------------
+            ' SMART HEADER MAP (including updated Addr1/Addr2)
+            ' -----------------------------------------------
+            Dim sMap As Object: Set sMap = CreateObject("Scripting.Dictionary")
+            
+            sMap("Property_Code") = FindHeaderColumnSmartExact(wsSource, "Property Code")
+            
+            ' Addr1 (2 possible headers)
+            Dim addr1Col As Long
+            addr1Col = FindHeaderColumnSmartExact(wsSource, "Property Name/Description")
+            If addr1Col = 0 Then
+                addr1Col = FindHeaderColumnSmartExact(wsSource, "Property Name")
+            End If
+            sMap("Addr1") = addr1Col
+            
+            ' Addr2
+            sMap("Addr2") = FindHeaderColumnSmartExact(wsSource, "Property Address 1")
+            
+            ' Other fields
+            sMap("City") = FindHeaderColumnSmartExact(wsSource, "Property City")
+            sMap("State") = FindHeaderColumnSmartExact(wsSource, "Property State")
+            sMap("ZipCode") = FindHeaderColumnSmartExact(wsSource, "Property ZIP")
+            
+            
+            ' -------------------------------------------------------
+            ' MAP AFFORDABLE PROGRAM COLUMNS
+            ' -------------------------------------------------------
+            Dim affordableCols As Object: Set affordableCols = CreateObject("Scripting.Dictionary")
+            Dim affHeader As Variant, affCol As Long
+            
+            Dim affordableHeaders As Variant
+            affordableHeaders = Array( _
+                "Project-Based Section 8 HUD/50059", _
+                "Section 202 HUD/50059", _
+                "Section 202 HUD/500592", _
+                "Section 236", _
+                "RAD PBV", _
+                "RAD PBRA", _
+                "RAD In Phase-In", _
+                "RAD - Actively Converting", _
+                "RAD - Reporting Agency", _
+                "Low Income Housing Tax Credit", _
+                "Tenant-Based Section 8 Vouchers", _
+                "HOME", _
+                "Rural Development", _
+                "Rent Stabilized", _
+                "SCRIE", _
+                "DRIE", _
+                "Bond", _
+                "Local Program (List all local programs.)", _
+                "Local Programs - Reporting Requirements" _
+            )
+            
+            For Each affHeader In affordableHeaders
+                affCol = FindHeaderColumnSmartExact(wsSource, affHeader)
+                If affCol > 0 Then affordableCols(affHeader) = affCol
+            Next affHeader
+            
+            If affordableCols.Count = 0 Then
+                MsgBox "Affordable program headers missing in: " & wbSource.name, vbExclamation
+                GoTo SkipFile
+            End If
+            
+            
+            ' -------------------------------------------------------
+            ' MAP PROJECT TYPE COLUMNS
+            ' -------------------------------------------------------
+            Dim projTypeCols As Object: Set projTypeCols = CreateObject("Scripting.Dictionary")
+            Dim projAHeaders As Variant
+            
+            projAHeaders = Array( _
+                "Project-Based Section 8 HUD/50059", _
+                "Section 202 HUD/50059", _
+                "Section 202 HUD/500592" _
+            )
+            
+            Dim h As Variant, col As Long
+            
+            For Each h In projAHeaders
+                col = FindHeaderColumnSmartExact(wsSource, h)
+                If col > 0 Then projTypeCols("A-" & h) = col
+            Next h
+            
+            col = FindHeaderColumnSmartExact(wsSource, "Low Income Housing Tax Credit")
+            If col > 0 Then projTypeCols("B") = col
+            
+            col = FindHeaderColumnSmartExact(wsSource, "HOME")
+            If col > 0 Then projTypeCols("D") = col
+            
+            col = FindHeaderColumnSmartExact(wsSource, "Rural Development")
+            If col > 0 Then projTypeCols("E") = col
+            
+            
+            ' -------------------------------------------------------
+            ' VALIDATE ALL REQUIRED BASIC FIELDS EXIST
+            ' -------------------------------------------------------
+            For Each colName In sMap.keys
+                If sMap(colName) = 0 Then
+                    MsgBox "Source column '" & colName & "' not found in: " & wbSource.name, vbCritical
+                    GoTo SkipFile
+                End If
+            Next colName
+            
+            
+' -------------------------------------------------------
+' PROCESS ALL DATA ROWS (DYNAMIC START ROW)
+' -------------------------------------------------------
+Dim headerRowSrc As Long
+
+headerRowSrc = FindHeaderRowSmart(wsSource, "Property Code")
+If headerRowSrc = 0 Then
+    MsgBox "Header row not found in: " & wbSource.name, vbCritical
+    GoTo SkipFile
+End If
+
+lastRow = wsSource.Cells(wsSource.Rows.Count, sMap("Property_Code")).End(xlUp).Row
+
+For srcRow = headerRowSrc + 1 To lastRow
+
+                Dim propCode As String
+                propCode = Trim(wsSource.Cells(srcRow, sMap("Property_Code")).Value)
+                
+                If propCode <> "" Then
+                    
+                    ' AFFORDABLE FLAG
+                    affordableFlag = False
+                    For Each affHeader In affordableCols.keys
+                        If Trim(wsSource.Cells(srcRow, affordableCols(affHeader)).Value) <> "" Then
+                            affordableFlag = True
+                            Exit For
+                        End If
+                    Next affHeader
+                    
+                    
+                    ' PROJECT TYPE LOGIC
+                    projectTypes = ""
+                    
+                    ' A (any of 3 columns)
+                    For Each h In projAHeaders
+                        If projTypeCols.exists("A-" & h) Then
+                            If Trim(wsSource.Cells(srcRow, projTypeCols("A-" & h)).Value) <> "" Then
+                                projectTypes = projectTypes & "A,"
+                                Exit For
+                            End If
+                        End If
+                    Next h
+                    
+                    ' B
+                    If projTypeCols.exists("B") Then
+                        If Trim(wsSource.Cells(srcRow, projTypeCols("B")).Value) <> "" Then
+                            projectTypes = projectTypes & "B,"
+                        End If
+                    End If
+                    
+                    ' D
+                    If projTypeCols.exists("D") Then
+                        If Trim(wsSource.Cells(srcRow, projTypeCols("D")).Value) <> "" Then
+                            projectTypes = projectTypes & "D,"
+                        End If
+                    End If
+                    
+                    ' E
+                    If projTypeCols.exists("E") Then
+                        If Trim(wsSource.Cells(srcRow, projTypeCols("E")).Value) <> "" Then
+                            projectTypes = projectTypes & "E,"
+                        End If
+                    End If
+                    
+                    ' remove trailing comma
+                    If Right(projectTypes, 1) = "," Then
+                        projectTypes = Left(projectTypes, Len(projectTypes) - 1)
+                    End If
+                    
+                    
+                    ' STATE FIX
+                    stateVal = Trim(wsSource.Cells(srcRow, sMap("State")).Value)
+                    If Len(stateVal) > 2 Then
+                        If stateDict.exists(stateVal) Then stateVal = stateDict(stateVal)
+                    End If
+                    stateVal = UCase(stateVal)
+                    
+                    
+                    ' -------------------------------------------------------
+                    ' WRITE TO TARGET SHEET
+                    ' -------------------------------------------------------
+                    wsTarget.Cells(tgtRow, colMap("Property_Code")).Value = propCode
+                    wsTarget.Cells(tgtRow, colMap("Country")).Value = "US"
+                    wsTarget.Cells(tgtRow, colMap("Addr1")).Value = Trim(wsSource.Cells(srcRow, sMap("Addr1")).Value)
+                    wsTarget.Cells(tgtRow, colMap("Addr2")).Value = Trim(wsSource.Cells(srcRow, sMap("Addr2")).Value)
+                    wsTarget.Cells(tgtRow, colMap("City")).Value = Trim(wsSource.Cells(srcRow, sMap("City")).Value)
+                    wsTarget.Cells(tgtRow, colMap("State")).Value = stateVal
+                    wsTarget.Cells(tgtRow, colMap("ZipCode")).Value = "'" & Trim(wsSource.Cells(srcRow, sMap("ZipCode")).Value)
+                    wsTarget.Cells(tgtRow, colMap("Residential")).Value = 1
+                    wsTarget.Cells(tgtRow, colMap("Affordable")).Value = IIf(affordableFlag, 1, 0)
+                    wsTarget.Cells(tgtRow, colMap("Project_Type")).Value = projectTypes
+                    
+                    tgtRow = tgtRow + 1
+                End If
+            Next srcRow
+            
+        End If
+        
+SkipFile:
+        wbSource.Close False
+        Set wbSource = Nothing
+        
+        fName = Dir
+    Loop
+    
+    MsgBox "ETL_All_CommProp Excel file populated successfully."
+
+ExitHandler:
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Exit Sub
+
+ErrHandler:
+    MsgBox "Error: " & Err.Description & vbCrLf & "File: " & filePath, vbCritical
+    Resume ExitHandler
+End Sub
+
+'---------------------------------------
+' SMART HEADER FINDER (You Provided)
+'---------------------------------------
+Function FindHeaderColumnSmartExact(ws As Worksheet, ByVal headerName As String, _
+    Optional headerRowStart As Long = 1, Optional headerRowEnd As Long = 20) As Long
+    
+    Dim r As Long, c As Long, lastCol As Long
+    Dim textVal As String, nextVal As String, combinedVal As String
+    Dim headerNorm As String, cellNorm As String
+
+    headerNorm = UCase(Replace(Replace(headerName, " ", ""), "/", ""))
+
+    For r = headerRowStart To headerRowEnd
+        lastCol = ws.Cells(r, ws.Columns.Count).End(xlToLeft).Column
+        For c = 1 To lastCol
+            
+            If ws.Cells(r, c).MergeCells Then
+                textVal = ws.Cells(r, c).MergeArea.Cells(1, 1).Text
+            Else
+                textVal = ws.Cells(r, c).Text
+            End If
+            
+            nextVal = ws.Cells(r + 1, c).Text
+            
+            textVal = CleanText(textVal)
+            nextVal = CleanText(nextVal)
+            
+            combinedVal = UCase(Replace(Replace(textVal & nextVal, " ", ""), "/", ""))
+            cellNorm = UCase(Replace(Replace(textVal, " ", ""), "/", ""))
+            
+            If cellNorm = headerNorm Or combinedVal = headerNorm Then
+                FindHeaderColumnSmartExact = c
+                Exit Function
+            End If
+        Next c
+    Next r
+    
+    FindHeaderColumnSmartExact = 0
+End Function
+
+Function CleanText(txt As String) As String
+    CleanText = Trim(Replace(Replace(txt, vbCr, ""), vbLf, ""))
+End Function
+
+Function FindHeaderRowSmart(ws As Worksheet, headerText As String) As Long
+    Dim f As Range
+    
+    On Error Resume Next
+    Set f = ws.Cells.Find( _
+                What:=headerText, _
+                LookIn:=xlValues, _
+                LookAt:=xlWhole, _
+                MatchCase:=False)
+    On Error GoTo 0
+    
+    If Not f Is Nothing Then
+        FindHeaderRowSmart = f.Row
+    Else
+        FindHeaderRowSmart = 0
+    End If
+End Function
+
+
+'-------------------------------------------------
+' Macro: Generate ETL_All_CommProp CSV (Overwrite if exists)
+' Description: Creates ETL_All_CommProp.xlsx one level above the folder selected in Main_Filter!C8
+'-------------------------------------------------
+Sub Generate_ETL_All_CommProp_CSV_Direct()
+    On Error GoTo ErrHandler
+    
+    Dim wbThis As Workbook
+    Dim wsMain As Worksheet
+    Dim wsComm As Worksheet
+    Dim folderPath As String
+    Dim parentFolder As String
+    Dim xlsxFullPath As String
+    Dim lastRow As Long
+    Dim wasHidden As Boolean
+    Dim lastCell As Range
+    Dim wbTemp As Workbook, wsTemp As Worksheet
+    Dim lastSlashPos As Long
+    
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    
+    Set wbThis = ThisWorkbook
+    Set wsMain = wbThis.Sheets("Main_Filter")
+    
+    '--- Get folder path from Main_Filter sheet (C8) ---
+    folderPath = Trim(wsMain.Range("C8").Value)
+    
+    '--- Ensure folder path ends with a backslash ---
+    If Right(folderPath, 1) <> "\" Then folderPath = folderPath & "\"
+    
+    '--- Validate that folder exists ---
+    If Dir(folderPath, vbDirectory) = "" Then
+        MsgBox "The specified folder path does not exist:" & vbCrLf & folderPath, vbCritical
+        GoTo CleanExit
+    End If
+    
+    '--- Determine parent folder (one level up) ---
+    lastSlashPos = InStrRev(Left(folderPath, Len(folderPath) - 1), "\")
+    If lastSlashPos > 0 Then
+        parentFolder = Left(folderPath, lastSlashPos)
+    Else
+        parentFolder = folderPath  ' fallback
+    End If
+    
+    '--- Reference ETL_CommProp sheet ---
+    On Error Resume Next
+    Set wsComm = wbThis.Sheets("ETL_CommProp")
+    On Error GoTo 0
+    
+    If wsComm Is Nothing Then
+        MsgBox "ETL_CommProp sheet not found.", vbCritical
+        GoTo CleanExit
+    End If
+    
+    '--- Remember visibility and unhide temporarily ---
+    wasHidden = (wsComm.Visible <> xlSheetVisible)
+    wsComm.Visible = xlSheetVisible
+    
+    '--- Check for data ---
+    Set lastCell = wsComm.Cells.Find("*", SearchOrder:=xlByRows, SearchDirection:=xlPrevious)
+    
+    If lastCell Is Nothing Or lastCell.Row < 3 Then
+        MsgBox "No data to export for ETL Object Property.", vbExclamation
+        GoTo RestoreVisibility
+    End If
+    
+    lastRow = lastCell.Row
+    
+    '--- Create temporary workbook for CSV ---
+    Set wbTemp = Workbooks.Add
+    Set wsTemp = wbTemp.Sheets(1)
+    
+    '--- Copy headers and data ---
+    wsComm.Rows("1:2").Copy wsTemp.Rows(1)
+    wsComm.Rows("3:" & lastRow).Copy wsTemp.Rows(3)
+    
+    '--- Construct Excel file path (outside folder) ---
+    xlsxFullPath = parentFolder & "ETL_All_CommProp.xlsx"
+    
+    '--- Delete existing Excel file if exists ---
+    If Dir(xlsxFullPath) <> "" Then Kill xlsxFullPath
+    
+    '--- Save as Excel ---
+    wbTemp.SaveAs fileName:=xlsxFullPath, FileFormat:=xlOpenXMLWorkbook, CreateBackup:=False
+    wbTemp.Close SaveChanges:=False
+    
+    MsgBox "ETL_All_CommProp Excel file generated successfully:" & vbCrLf & xlsxFullPath, vbInformation
+
+RestoreVisibility:
+    If wasHidden Then wsComm.Visible = xlSheetVeryHidden
+
+CleanExit:
+    Application.DisplayAlerts = True
+    Application.ScreenUpdating = True
+    Exit Sub
+
+ErrHandler:
+    MsgBox "Error: " & Err.Description, vbCritical
+    Resume RestoreVisibility
+End Sub
+
+
+
+Sub Clear_ETL_CommProp()
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets("ETL_CommProp")  ' Specify the sheet
+
+    ' Clear all data from row 3 downward
+    ws.Rows("3:" & ws.Rows.Count).ClearContents
+
+    ' Hide the sheet
+    ws.Visible = xlSheetHidden
+End Sub
+
+
+

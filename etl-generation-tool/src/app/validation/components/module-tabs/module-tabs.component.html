@@ -1,0 +1,34 @@
+﻿<nav class="module-tabs" [attr.aria-label]="label() + ' sections'">
+  <ul class="module-tabs-list">
+    <li>
+      <a
+        class="module-tab"
+        [class.module-tab--active]="active() === 'setup'"
+        [routerLink]="setupLink()"
+        [attr.aria-current]="active() === 'setup' ? 'page' : null"
+      >
+        <app-icon class="module-tab-icon" name="upload-cloud" [size]="17" />
+        <span class="module-tab-label">Upload &amp; validate</span>
+        <span class="module-tab-chip" [attr.data-tone]="setupChip().tone">
+          <app-icon [name]="setupChip().icon" [size]="12" [stroke]="2.4" />
+          {{ setupChip().text }}
+        </span>
+      </a>
+    </li>
+    <li>
+      <a
+        class="module-tab"
+        [class.module-tab--active]="active() === 'results'"
+        [routerLink]="resultsLink()"
+        [attr.aria-current]="active() === 'results' ? 'page' : null"
+      >
+        <app-icon class="module-tab-icon" name="clipboard-check" [size]="17" />
+        <span class="module-tab-label">Results</span>
+        <span class="module-tab-chip" [attr.data-tone]="resultChip().tone">
+          <app-icon [name]="resultChip().icon" [size]="12" [stroke]="2.4" />
+          {{ resultChip().text }}
+        </span>
+      </a>
+    </li>
+  </ul>
+</nav>

@@ -1,0 +1,142 @@
+Attribute VB_Name = "Sheet20"
+Attribute VB_Base = "0{00020820-0000-0000-C000-000000000046}"
+Attribute VB_GlobalNameSpace = False
+Attribute VB_Creatable = False
+Attribute VB_PredeclaredId = True
+Attribute VB_Exposed = True
+Attribute VB_TemplateDerived = False
+Attribute VB_Customizable = True
+Option Explicit
+'====================================================================
+'  BULK VALIDATION FOR ETL_ResRoommates
+'====================================================================
+Public Sub Validate_ResRoommates()
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets("ETL_ResRoommates")
+    Dim lastRow As Long, i As Long
+    Dim sheetName As String
+    sheetName = ws.name
+    ' Find last row
+    On Error Resume Next
+    lastRow = ws.Cells.Find("*", SearchOrder:=xlByRows, SearchDirection:=xlPrevious).Row
+    On Error GoTo 0
+    If lastRow < 3 Then lastRow = 3
+    ' Clear highlights
+    ws.Range("A3:Q" & lastRow).Interior.ColorIndex = xlNone
+    ' -------------------------------------------
+    ' PROCESS EACH ROW
+    ' -------------------------------------------
+    For i = 3 To lastRow
+        Dim tenantCode As String
+        Dim extRef As String
+        tenantCode = Trim$(ws.Cells(i, "A").Value & "")
+        extRef = Trim$(ws.Cells(i, "F").Value & "")   ' Ext_Ref_Tenant_Id
+        ' Always clear old ExtRef error
+        ClearSpecificError sheetName, "Ext_Ref_Tenant_Id", i
+        ' -------------------------------------------------------
+        ' UPDATED LOGIC:
+        ' Highlight ONLY ExtRef when BOTH Tenant_Code & ExtRef blank
+        ' -------------------------------------------------------
+        If tenantCode = "" And extRef = "" Then
+            ws.Cells(i, "F").Interior.Color = vbYellow
+            LogError sheetName, "Ext_Ref_Tenant_Id", i, _
+                     "Ext_Ref_Tenant_Id cannot be blank when Tenant_Code is also blank"
+        Else
+            ws.Cells(i, "F").Interior.ColorIndex = xlNone
+        End If
+        ' -------------------------------------------
+        ' STANDARD REQUIRED FIELD VALIDATION
+        ' -------------------------------------------
+        ValidateCell ws, sheetName, i, "B", "Property_Code"
+        ValidateCell ws, sheetName, i, "C", "Unit_Code"
+        ValidateCell ws, sheetName, i, "H", "Roommate_LastName"
+        ValidateCell ws, sheetName, i, "I", "Roommate_FirstName"
+        ValidateCell ws, sheetName, i, "N", "Roommate_MoveIn"
+        ValidateCell ws, sheetName, i, "P", "Roommate_Occupant"
+        ValidateCell ws, sheetName, i, "Q", "Occupant_Type"
+    Next i
+End Sub
+'====================================================================
+'  SHARED CELL VALIDATION HELPER
+'====================================================================
+Private Sub ValidateCell(ByVal ws As Worksheet, _
+                         ByVal sheetName As String, _
+                         ByVal rowIndex As Long, _
+                         ByVal colLetter As String, _
+                         ByVal colName As String)
+    Dim cell As Range
+    Set cell = ws.Cells(rowIndex, colLetter)
+    ' Clear previous error
+    ClearSpecificError sheetName, colName, rowIndex
+    If Trim$(cell.Value & "") = "" Then
+        cell.Interior.Color = vbYellow
+        LogError sheetName, colName, rowIndex, colName & " cannot be blank"
+    Else
+        cell.Interior.ColorIndex = xlNone
+    End If
+End Sub
+'====================================================================
+'  SINGLE-CELL LIVE VALIDATION (Worksheet_Change)
+'====================================================================
+Private Sub Worksheet_Change(ByVal Target As Range)
+    Dim wsETL As Worksheet
+    Dim colName As String
+    Dim requiredField As Boolean
+    On Error GoTo ExitHandler
+    Application.EnableEvents = False
+    Set wsETL = Me
+    If Target.Row < 3 Then GoTo ExitHandler
+    If Target.Cells.Count > 1 Then GoTo ExitHandler
+    requiredField = True
+    ' -------------------------------------------------------------
+    ' Map columns to field names
+    ' -------------------------------------------------------------
+    Select Case Target.Column
+        Case 1: colName = "Tenant_Code"
+        Case 2: colName = "Property_Code"
+        Case 3: colName = "Unit_Code"
+        Case 8: colName = "Roommate_LastName"
+        Case 9: colName = "Roommate_FirstName"
+        Case 14: colName = "Roommate_MoveIn"
+        Case 16: colName = "Roommate_Occupant"
+        Case 17: colName = "Occupant_Type"
+        Case 6   ' Ext_Ref_Tenant_Id = Column F
+            colName = "Ext_Ref_Tenant_Id"
+        Case Else
+            requiredField = False
+    End Select
+    If Not requiredField Then GoTo ExitHandler
+    ' -------------------------------------------------------------
+    ' SPECIAL LOGIC FOR Tenant_Code + Ext_Ref_Tenant_Id
+    ' -------------------------------------------------------------
+    If colName = "Tenant_Code" Or colName = "Ext_Ref_Tenant_Id" Then
+        Dim tenantCode As String
+        Dim extRef As String
+        tenantCode = Trim$(wsETL.Cells(Target.Row, "A").Value & "")
+        extRef = Trim$(wsETL.Cells(Target.Row, "F").Value & "")
+        ' First clear previous ExtRef error always
+        ClearSpecificError wsETL.name, "Ext_Ref_Tenant_Id", Target.Row
+        ' Case: BOTH blank ? highlight & log ONLY ExtRef
+        If tenantCode = "" And extRef = "" Then
+            wsETL.Cells(Target.Row, "F").Interior.Color = vbYellow
+            LogError wsETL.name, "Ext_Ref_Tenant_Id", Target.Row, _
+                     "Ext_Ref_Tenant_Id cannot be blank when Tenant_Code is also blank"
+        Else
+            wsETL.Cells(Target.Row, "F").Interior.ColorIndex = xlNone
+        End If
+        GoTo ExitHandler
+    End If
+    ' -------------------------------------------------------------
+    ' STANDARD REQUIRED FIELD BEHAVIOR
+    ' -------------------------------------------------------------
+    If Trim$(CStr(Target.Value)) = "" Then
+        Target.Interior.Color = vbYellow
+        ClearSpecificError wsETL.name, colName, Target.Row
+        LogError wsETL.name, colName, Target.Row, colName & " cannot be blank"
+    Else
+        Target.Interior.ColorIndex = xlNone
+        ClearSpecificError wsETL.name, colName, Target.Row
+    End If
+ExitHandler:
+    Application.EnableEvents = True
+End Sub

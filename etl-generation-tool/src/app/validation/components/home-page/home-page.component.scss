@@ -1,0 +1,96 @@
+:host {
+  display: block;
+}
+
+.home-page {
+  display: grid;
+  gap: 1.25rem;
+}
+
+/* The grid gap spaces the sections; the header's own bottom margin would double it. */
+.home-page > .page-header {
+  margin-bottom: 0;
+}
+
+.next-title {
+  margin: 0.1rem 0 0.25rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.next-hint {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.kpi-of {
+  font-size: 1rem;
+  color: var(--text-muted);
+}
+
+.kpi--pass .kpi-card__value {
+  color: var(--success);
+}
+
+.kpi--warn .kpi-card__value {
+  color: var(--warning);
+}
+
+.kpi--err .kpi-card__value {
+  color: var(--danger);
+}
+
+.module-section {
+  padding: 1rem 1.25rem;
+}
+
+.module-section .module-table {
+  margin-bottom: 0;
+}
+
+.actions-col .btn-link {
+  margin-left: 0.25rem;
+}
+
+.module-section-title {
+  margin: 0 0 0.65rem;
+  font-size: var(--font-size-section);
+  font-weight: 700;
+}
+
+.module-name {
+  font-weight: 600;
+}
+
+/* Fixed columns so "Files" and "Validation" line up between the two tables. */
+.module-table {
+  table-layout: fixed;
+
+  th:nth-child(1) {
+    width: 26%;
+  }
+
+  th:nth-child(2),
+  th:nth-child(3) {
+    width: 24%;
+  }
+
+  th:nth-child(4) {
+    width: 26%;
+  }
+}
+
+/* Beats the generic .card-surface border so the accent stripe is visible. */
+.card-surface.cta-card {
+  border-left: 4px solid var(--primary);
+}
+
+@media (max-width: 720px) {
+  .module-table {
+    table-layout: auto;
+  }
+}
+
+.report-link .module-section-title {
+  margin-bottom: 0.25rem;
+}

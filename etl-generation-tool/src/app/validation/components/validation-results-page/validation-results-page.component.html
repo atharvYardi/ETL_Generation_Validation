@@ -1,0 +1,122 @@
+<div class="results-page">
+  <header class="page-header page-header--flat">
+    <div class="page-title-row">
+      <div>
+        <h1 class="page-title">{{ activeLabel() ? activeLabel() + ' results' : 'Validation results' }}</h1>
+        @if (activeLabel()) {
+          <p class="page-subtitle">Reviewing <strong>{{ activeLabel() }}</strong> across properties. Export when ready.</p>
+        }
+      </div>
+      @if (platform.platform().templateReady) {
+        <div class="export-bar">
+          <button
+            type="button"
+            class="btn btn-primary btn-sm"
+            [disabled]="!activeHasData() || batch.exportBusy()"
+            (click)="exportCurrent()"
+          >
+            {{ batch.exportBusy() ? 'Exporting…' : 'Download ' + activeLabel() }}
+          </button>
+          @if (multiProperty()) {
+            <button
+              type="button"
+              class="btn btn-outline-primary btn-sm"
+              [disabled]="!selectedPropertyId() || batch.exportBusy()"
+              (click)="exportCurrentPropertyWorkbook()"
+            >
+              Export property workbook
+            </button>
+            <button
+              type="button"
+              class="btn btn-outline-primary btn-sm"
+              [disabled]="batch.exportBusy()"
+              (click)="exportAllProperties()"
+            >
+              {{ batch.exportBusy() ? 'Exporting…' : 'Export all properties' }}
+            </button>
+          } @else if (withData().length > 1) {
+            <button
+              type="button"
+              class="btn btn-outline-primary btn-sm"
+              [disabled]="batch.exportBusy()"
+              (click)="exportAll()"
+            >
+              Export all ({{ withData().length }})
+            </button>
+          }
+        </div>
+      }
+    </div>
+    @if (batch.exportStatus(); as status) {
+      <p class="export-message" role="status">{{ status }}</p>
+    } @else if (exportMessage(); as msg) {
+      <p class="export-message" role="status">{{ msg }}</p>
+    }
+  </header>
+
+  <div class="module-tabs-wrap">
+    <app-module-tabs [moduleId]="activeModuleId()" active="results" />
+  </div>
+
+  @if (!platform.platform().templateReady) {
+    <div class="callout card-surface">
+      <strong>Boston Post workbook not loaded</strong>
+      <p>
+        Add the finalized Boston Post .xlsm to the project and generate
+        <code>assets/platforms/bostonpost/workbook-template.json</code> plus Boston Post macros.
+      </p>
+    </div>
+  } @else {
+    @if (multiProperty()) {
+      <section class="card-surface batch-summary">
+        <div class="batch-head">
+          <div class="batch-heading">
+            <h2 class="summary-title">{{ activeLabel() }} by property</h2>
+            <p class="batch-sub">
+              {{ statusCounts().all }} {{ statusCounts().all === 1 ? 'property' : 'properties' }} validated. Pick a property to review its grid below.
+            </p>
+          </div>
+        </div>
+
+        @if (jobRows().length > 0) {
+          <div class="property-pick">
+            <span class="pick-label">Property</span>
+            <etl-select-menu
+              [boxed]="true"
+              label="Property"
+              placeholder="Select a property"
+              [options]="propertyOptions()"
+              [value]="selectedPropertyId()"
+              (valueChange)="selectProperty($event)"
+            />
+            @if (selectedRow(); as row) {
+              <span class="status-pill" [attr.data-status]="row.status">{{ row.status === 'pass' ? 'Pass' : row.status === 'warning' ? 'Warning' : row.status === 'blocked' ? 'Blocked' : 'Error' }}</span>
+              <span class="job-summary">{{ row.message }}</span>
+            }
+          </div>
+        } @else if (statusCounts().all > 0) {
+          <p class="empty-hint">No property matches this filter. <button type="button" class="btn btn-link btn-sm" (click)="statusFilter.set('all')">Show all</button></p>
+        } @else {
+          <p class="empty-hint">No results for this module yet. Run validation on the <a [routerLink]="['/validation/setup', activeModuleId()]">Upload &amp; validate</a> tab.</p>
+        }
+      </section>
+    }
+    <div class="results-main">
+      @if (gridRestoring()) {
+        <p class="export-message" role="status">Loading validation grid…</p>
+      }
+      @if (!multiProperty() && withData().length === 0) {
+        <div class="callout info card-surface">
+          <strong>No validation results yet.</strong>
+          <p>Upload the module's reports and run validation on the <a [routerLink]="['/validation/setup', activeModuleId()]">Upload &amp; validate</a> tab.</p>
+        </div>
+      }
+
+      <app-module-result-viewer
+        [runtime]="activeRuntime()"
+        [moduleId]="activeModuleId()"
+        [propertyId]="multiProperty() ? selectedPropertyId() : null"
+      />
+    </div>
+  }
+</div>

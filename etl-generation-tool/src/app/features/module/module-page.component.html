@@ -1,0 +1,247 @@
+@if (def(); as d) {
+  <div class="page">
+    <header class="page-header">
+      <div>
+        <h1>{{ d.title }}</h1>
+      </div>
+      <div class="row-actions">
+        @if (available()) {
+          <button type="button" class="btn btn-outline btn-sm" [disabled]="!canClear()" (click)="clearModule()" title="Clear the generated ETL data of this module (uploaded files stay)">
+            Clear
+          </button>
+        }
+        @if (!available()) {
+          <span class="chip chip-warn">Port pending</span>
+        } @else if (ms().result) {
+          <span class="chip" [class.chip-ready]="moduleErrors().length === 0" [class.chip-warn]="moduleErrors().length > 0">
+            {{ moduleErrors().length === 0 ? 'Generated' : 'Generated with errors' }}
+          </span>
+        } @else {
+          <span class="chip chip-info">Ready</span>
+        }
+      </div>
+    </header>
+
+    @if (showCard()) {
+    <section class="card shadow-sm module-card">
+      <div class="card-body">
+      @if (inputs().length > 0) {
+        <div class="card-head">
+          <h2 class="card-title">Source files</h2>
+        </div>
+      }
+
+      @if (objects().length > 0 || has50059()) {
+        <div class="options">
+          @if (objects().length > 0) {
+            <div class="opt-group">
+              <span class="opt-label">ETL objects</span>
+              @for (o of objects(); track o.id) {
+                <label class="opt"><input type="checkbox" [checked]="state.objectsOn()[o.id]" (change)="state.setObject(o.id, $any($event.target).checked)" /> {{ o.label }}</label>
+              }
+            </div>
+          }
+          @if (has50059()) {
+            <label class="opt opt-50059" title="Shows the 50059 uploads and applies the 50059 logic">
+              <input type="checkbox" [checked]="state.is50059()" (change)="state.is50059.set($any($event.target).checked)" /> This is a 50059 property
+            </label>
+          }
+        </div>
+      }
+
+      @if (is50059Mode()) {
+        <div class="alert alert-info mode-banner" role="status"><strong>50059 Mode Enabled</strong></div>
+      }
+
+      @if (missingShared().length > 0) {
+        <div class="alert alert-warn" role="status">
+          Upload the
+          @for (k of missingShared(); track k; let last = $last) { <strong>{{ sharedLabel(k) }}</strong>@if (!last) { and } }
+          on the <a routerLink="/home">Dashboard</a> first.
+        </div>
+      }
+
+      @if (inputs().length > 0) {
+        <div class="upload-grid">
+          @for (inp of inputs(); track inp.id) {
+            <etl-upload-card
+              [def]="inp"
+              [allowFolder]="hasFolderSelect()"
+              [files]="ms().inputs[inp.id] || emptyFiles"
+              [name]="ms().inputNames[inp.id] || ''"
+              [disabled]="ms().status === 'running'"
+              (picked)="onPicked(inp.id, $event)"
+              (cleared)="onCleared(inp.id)"
+            />
+          }
+        </div>
+      }
+
+      @if (settings().length > 0) {
+        <div class="module-settings settings-block" role="group" [attr.aria-label]="d.title + ' settings'">
+          @for (o of settings(); track o.id) {
+            <div class="setting">
+              <label class="setting-label" [attr.for]="'mod-opt-' + id() + '-' + o.id">{{ o.label }} @if (o.required) { <span class="req">*</span> }</label>
+              @if (o.type === 'date') {
+                <etl-date-picker [value]="o.value" [label]="o.label" (valueChange)="setOption(o.id, $event)" />
+              } @else {
+                <input
+                  class="form-control"
+                  [id]="'mod-opt-' + id() + '-' + o.id"
+                  [type]="o.type"
+                  [value]="o.value"
+                  [placeholder]="o.placeholder ?? ''"
+                  (input)="setOption(o.id, $any($event.target).value)"
+                />
+              }
+            </div>
+          }
+        </div>
+        @if (id() === 'security-deposit') {
+          <p class="muted setting-hint">Charge Codes come from the <a routerLink="/coa-mapping">COA Mapping</a> page.</p>
+        }
+      }
+
+      <etl-property-groups [grouping]="grouping()" [labels]="inputLabels()" [codesOnly]="true" [showCodes]="!isSetup()" />
+
+      @if (blockers().length > 0 && !(available() && showRun())) {
+        <div class="alert" [class.alert-warn]="available()" [class.alert-error]="!available()" role="status">
+          <strong>{{ available() ? (!showRun() ? 'This ETL cannot run yet (it is run from the Dashboard with Run selected):' : 'Generate ETL is disabled:') : 'This ETL cannot be generated yet:' }}</strong>
+          <ul class="blockers">
+            @for (b of blockers(); track b) { <li>{{ b }}</li> }
+          </ul>
+        </div>
+      }
+
+      @if (showRun()) {
+        <div class="run-row end">
+          <div class="row-actions">
+            <button type="button" class="btn btn-primary" [disabled]="!canRun() || ms().status === 'running'" [title]="blockers().length > 0 ? blockers()[0] : 'Generate the ETL for every selected file and property'" (click)="run()">
+              {{ ms().status === 'running' ? 'Generating…' : 'Generate ETL' }}
+            </button>
+          </div>
+        </div>
+      }
+
+      @if (ms().status === 'running' && ms().progress; as p) {
+        <div class="progress-block" role="status" aria-live="polite">
+          <div class="progress-track"><div class="progress-fill" [style.width.%]="pct()"></div></div>
+          <p class="muted">{{ p.message }} ({{ p.done }}/{{ p.total }})</p>
+        </div>
+      }
+      @if (ms().error) {
+        <div class="alert alert-error">{{ ms().error }}</div>
+      }
+      </div>
+    </section>
+    }
+
+    @if (ms().result; as r) {
+      <section class="card shadow-sm module-card result-card">
+        <div class="card-body">
+        <div class="result-head">
+          <h2 class="card-title">Result</h2>
+          @if (activeProperty(); as ap) {
+            <div class="row-actions">
+              <button type="button" class="btn btn-primary btn-sm" [disabled]="exportProgress() !== null" (click)="downloadProperty()" [title]="'Download only the ' + ap.code + ' ETL files (ETL_Export/' + ap.code + '/…)'">
+                {{ exportProgress() ? 'Preparing…' : 'Download ' + ap.code + ' ETLs' }}
+              </button>
+              @if (properties().length > 1) {
+                <button type="button" class="btn btn-outline btn-sm" [disabled]="exportProgress() !== null" (click)="download()" title="Download the ETL files of every property of this ETL (ETL_Export/<Property Code>/...)">
+                  {{ exportProgress() ? 'Preparing…' : 'Download all properties' }}
+                </button>
+              }
+            </div>
+          }
+        </div>
+
+        @if (exportProgress(); as ep) {
+          <div class="progress-block" role="status" aria-live="polite">
+            <div class="progress-track"><div class="progress-fill" [style.width.%]="ep.total > 0 ? (ep.done / ep.total) * 100 : 0"></div></div>
+            <p class="muted">{{ ep.message }}</p>
+          </div>
+        }
+
+        @if (properties().length === 0) {
+          <p class="muted">No rows were generated.</p>
+        } @else {
+          @if (properties().length > 12) {
+            <input class="form-control prop-search" type="search" placeholder="Find a property code" aria-label="Find a property code" [value]="propertySearch()" (input)="propertySearch.set($any($event.target).value)" />
+          }
+          <div class="prop-tabs" role="tablist" aria-label="Properties">
+            @for (p of filteredProperties(); track p.key) {
+              <button type="button" role="tab" class="prop-tab" [class.active]="activeKey() === p.key" [attr.aria-selected]="activeKey() === p.key" (click)="selectProperty(p.key)">{{ p.code }}</button>
+            }
+            @if (filteredProperties().length === 0) { <span class="muted">No property matches "{{ propertySearch() }}".</span> }
+          </div>
+
+          @if (activeProperty(); as ap) {
+            <div class="prop-view" role="tabpanel">
+              <div class="tabs" role="tablist" aria-label="ETL files">
+                @for (f of propertyFiles(); track f.index) {
+                  <button type="button" role="tab" class="tab" [class.active]="activeTableIndex() === f.index" (click)="activeTable.set(f.index)">{{ f.file }}.xlsx ({{ f.rows }})</button>
+                }
+              </div>
+
+              @if (emptyReason(); as why) {
+                <div class="alert alert-info">{{ why }}</div>
+              }
+              @if (table(); as t) {
+                <etl-data-grid [headers]="t.headers" [rows]="view().rows" [rowNumbers]="view().numbers" [errorCells]="errorCells()" [mandatory]="mandatoryCols()" [blankRow]="true" [fill]="true" [editable]="true" (cellEdit)="onCellEdit($event)" emptyText="No rows were generated." />
+              }
+            </div>
+          }
+        }
+        </div>
+      </section>
+
+      <section class="card shadow-sm module-card validation-card">
+        <div class="card-body">
+        <div class="result-head">
+          <h2 class="card-title">Validation ({{ moduleErrors().length }})</h2>
+          <a class="btn btn-outline btn-sm" routerLink="/errors">Open Error Tracking</a>
+        </div>
+        @if (moduleErrors().length === 0) {
+          <div class="alert alert-success">No validation errors.</div>
+        } @else {
+          <div class="table-scroll val-scroll">
+            <table class="simple-table validation-errors-table">
+              <thead>
+                <tr>
+                  <th scope="col">Sheet</th>
+                  <th scope="col">Column</th>
+                  <th scope="col" class="num">Row</th>
+                  <th scope="col">Error</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (e of moduleErrors().slice(0, 200); track $index) {
+                  <tr>
+                    <td>{{ e.sheet }}</td>
+                    <td>{{ e.column }}</td>
+                    <td class="num">{{ e.row || '' }}</td>
+                    <td class="msg">{{ e.message }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          @if (moduleErrors().length > 200) {
+            <p class="muted">Showing the first 200 of {{ moduleErrors().length }}. Open Error Tracking for all of them.</p>
+          }
+        }
+        </div>
+      </section>
+    } @else if (!showCard() && available()) {
+      <section class="card shadow-sm module-card">
+        <div class="card-body">
+        <p class="muted">
+          No ETL generated yet for this module. Select it on the <a routerLink="/home">Dashboard</a> and click <strong>Generate</strong>.
+        </p>
+        </div>
+      </section>
+    }
+  </div>
+} @else {
+  <div class="page"><div class="alert alert-error">Unknown module "{{ id() }}".</div></div>
+}

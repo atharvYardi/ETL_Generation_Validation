@@ -1,0 +1,376 @@
+/*
+ * Fixed layout: the page fills the screen below the header. Everything above the Result stays where it is, the Result card takes the
+ * remaining height and only its grid scrolls. (If a very small screen cannot fit both, the page area scrolls as a last resort.)
+ */
+:host {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.page {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding-top: 1rem;
+  padding-bottom: 0;
+  gap: 0.85rem;
+  > * {
+    flex: none;
+  }
+  /* Real spacer at the end: padding-bottom is lost when the content overflows and the page area scrolls. */
+  &::after {
+    content: '';
+    flex: 0 0 0.5rem;
+  }
+  /*
+   * The Result card grows into the free height, but never gets smaller than its own content (no min-height:0 / overflow:hidden),
+   * so the grid, its scrollbar, the hint and the run log always stay inside the card. The grid itself has a minimum height
+   * (see data-grid), so on a very small screen the page area scrolls instead of the content being clipped.
+   */
+  > .result-card {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    > * {
+      flex: none;
+    }
+    > .prop-view {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      > * {
+        flex: none;
+      }
+      > etl-data-grid {
+        flex: 1 1 auto;
+      }
+    }
+  }
+}
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+.run-row.end {
+  justify-content: flex-end;
+}
+.validation-card .val-scroll {
+  /* Enough room to scan errors; scrollbar-gutter keeps header columns aligned when the bar appears */
+  max-height: min(22rem, 42vh);
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+.validation-card .validation-errors-table {
+  /*
+   * Use simple-table only (no Bootstrap .table): cafe-framework sets .table > thead th { background: transparent },
+   * which sat under sticky simple-table headers and showed the first body row through the header row.
+   */
+  th,
+  td {
+    padding: 4px 10px;
+    box-sizing: border-box;
+  }
+  th {
+    background: #fff;
+  }
+  th:nth-child(1),
+  td:nth-child(1) {
+    width: 22%;
+  }
+  th:nth-child(2),
+  td:nth-child(2) {
+    width: 18%;
+  }
+  th:nth-child(3),
+  td:nth-child(3) {
+    width: 4.5rem;
+  }
+  th:nth-child(4),
+  td:nth-child(4) {
+    width: auto;
+  }
+  td.msg {
+    overflow-wrap: anywhere;
+    white-space: normal;
+    line-height: 1.35;
+  }
+}
+.validation-card > .card-body > .muted {
+  margin-top: 0.65rem;
+  margin-bottom: 0;
+}
+.card-title {
+  margin: 0;
+  font-size: var(--font-size-section);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.3;
+  color: var(--body-color);
+}
+.module-card > .card-body {
+  > :first-child {
+    margin-top: 0;
+  }
+  > .alert {
+    margin-top: 0.75rem;
+  }
+  > .alert:first-child,
+  > .result-head + .alert {
+    margin-top: 0;
+  }
+}
+.src {
+  font-size: var(--font-size-small);
+  margin-top: 0.2rem;
+}
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  align-items: center;
+  margin-top: 0.75rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+}
+.opt-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+}
+.opt-label {
+  font-size: var(--font-size-small);
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  cursor: pointer;
+  input {
+    margin: 0;
+  }
+}
+.upload-grid {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+}
+.run-row {
+  margin-top: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+}
+.output-folder {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: var(--font-size-body);
+}
+.batch-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: var(--font-size-body);
+  font-weight: 600;
+}
+.progress-block {
+  margin-top: 0.9rem;
+  display: grid;
+  gap: 0.35rem;
+}
+.result-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.7rem;
+  width: 100%;
+}
+.card-head {
+  margin-bottom: 0.65rem;
+}
+.module-card {
+  width: 100%;
+  align-self: stretch;
+}
+.tabs {
+  margin-bottom: 0.6rem;
+}
+.page-header {
+  align-items: center;
+  padding-bottom: 0.6rem;
+  h1 {
+    margin: 0;
+  }
+}
+.must-key {
+  display: inline-block;
+  width: 0.9rem;
+  height: 0.9rem;
+  margin-right: 0.25rem;
+  vertical-align: -0.15rem;
+  border: 1px solid var(--border-color);
+  background: var(--mandatory-fill);
+}
+/* .tabs / .tab: nav-tabs look from the global styles */
+.prop-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.3rem 0 0.55rem;
+  padding: 0.2rem 0.15rem;
+  max-height: 5.9rem;
+  overflow: auto;
+}
+.prop-tab {
+  border: 1px solid var(--border-color);
+  background: #fff;
+  border-radius: 999px;
+  padding: 0.35rem 1rem;
+  font: inherit;
+  font-size: var(--font-size-body);
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+  color: var(--body-color);
+  &:hover {
+    border-color: var(--primary);
+  }
+  &:focus-visible {
+    outline: 0;
+    box-shadow: var(--focus-ring);
+  }
+  &.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+  }
+}
+.prop-view {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 0.75rem;
+}
+.prop-view-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+.prop-title {
+  font-size: var(--font-size-section);
+  font-weight: var(--font-weight-bold);
+  margin: 0;
+}
+.prop-panel {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  padding: 0.75rem;
+  margin-bottom: 0.75rem;
+  background: var(--surface-muted);
+}
+.prop-search {
+  max-width: 260px;
+}
+.prop-note {
+  font-size: var(--font-size-small);
+  margin: 0.4rem 0;
+}
+.prop-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0.25rem 0.75rem;
+  max-height: 180px;
+  overflow: auto;
+}
+.prop-item {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: var(--font-size-body);
+}
+.run-log {
+  margin-top: 0.75rem;
+  font-size: var(--font-size-body);
+  summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+  ul {
+    margin: 0.4rem 0 0;
+    padding-left: 1.2rem;
+    max-height: 200px;
+    overflow: auto;
+  }
+}
+.tpl-name {
+  margin: 0.6rem 0 0.4rem;
+}
+.tpl-cols {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.file-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
+  list-style: none;
+  margin: 0.9rem 0 0;
+  padding: 0;
+  font-size: var(--font-size-body);
+  li.missing strong { color: var(--danger); }
+}
+.blockers {
+  margin: 0.3rem 0 0;
+  padding-left: 1.2rem;
+}
+.settings-block {
+  margin-top: 0.9rem;
+}
+.setting-label {
+  display: block;
+  font-weight: 700;
+  font-size: var(--font-size-body);
+  line-height: 1.25;
+  margin: 0;
+  .req {
+    color: var(--danger);
+  }
+}
+.setting-hint {
+  font-size: var(--font-size-small);
+}
+/* Note under the setting boxes (e.g. "Charge Codes come from the COA Mapping page"): space from the boxes. */
+.settings-block + .setting-hint {
+  margin-top: 0.75rem;
+}
+.prop-summary {
+  margin-bottom: 0.75rem;
+  summary {
+    cursor: pointer;
+    font-weight: 600;
+    font-size: var(--font-size-body);
+    margin-bottom: 0.4rem;
+  }
+}

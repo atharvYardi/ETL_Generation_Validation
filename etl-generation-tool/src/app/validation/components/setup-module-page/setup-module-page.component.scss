@@ -1,0 +1,14 @@
+/* No fixed height / overflow here: the page itself scrolls so the Run validation panel can stay sticky. */
+.setup-module-page {
+  min-height: 100%;
+  display: block;
+}
+
+.page-callout {
+  margin: 1.25rem var(--space-page-x);
+  padding: 1rem 1.15rem;
+}
+
+.page-loading {
+  padding: 2rem;
+}

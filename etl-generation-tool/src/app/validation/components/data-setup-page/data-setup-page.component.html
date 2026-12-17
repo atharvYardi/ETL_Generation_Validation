@@ -1,0 +1,38 @@
+<div class="container-fluid cafe-page page dash">
+  <header class="page-header page-header--flat dash-header">
+    <div>
+      <h1 class="page-title">ETL Generation and Validation Tool</h1>
+      <p class="page-lead">Validate ETL files in three simple steps.</p>
+    </div>
+    <div class="row-actions">
+      <button type="button" class="btn btn-outline" [disabled]="!canOpenReport()" (click)="openReport()" [title]="canOpenReport() ? 'Open the client validation report' : 'Available after you validate at least one module'">
+        Client Report
+      </button>
+    </div>
+  </header>
+
+  <ol class="stepper" aria-label="Steps">
+    @for (s of steps(); track s.n; let last = $last) {
+      <li class="stepper-item" [class.done]="s.done" [class.active]="s.active">
+        <span class="stepper-dot" aria-hidden="true">{{ s.done ? '✓' : s.n }}</span>
+        <span class="stepper-label">{{ s.label }}</span>
+      </li>
+      @if (!last) { <li class="stepper-line" aria-hidden="true" [class.done]="s.done"></li> }
+    }
+  </ol>
+
+  <section class="card shadow-sm dash-card">
+    <div class="card-body">
+      <h2 class="card-heading"><span class="num" aria-hidden="true">1</span>Upload Source Files</h2>
+      <app-batch-bulk-matrix-upload [compact]="true" [dashboard]="true" />
+    </div>
+  </section>
+
+  <footer class="next-row">
+    <span class="next-hint">{{ nextHint() }}</span>
+    <button type="button" class="btn btn-primary next-btn" [disabled]="!canGoNext()" (click)="goNext()">
+      Next
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+    </button>
+  </footer>
+</div>

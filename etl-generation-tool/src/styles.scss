@@ -1,0 +1,662 @@
+@use 'sass:color';
+@use 'app/styles/cafe-framework';
+@use 'app/validation/styles/validation'; // Validation Tool (copy): every rule is scoped to .vt-root
+
+/*
+ * ETL Generation Tool - design tokens and shared UI patterns.
+ *
+ * Values are taken 1:1 from the Compliance Manager theme (compliance-manager-theme.scss / COMPLIANCE_MANAGER_DESIGN_SYSTEM.md):
+ *   variables.scss, custom.scss, common.scss. The Yardi framework itself (Bootstrap 5.3 skin, header colour, font family, heading sizes,
+ *   page background) is not part of those files, so for those Bootstrap 5.3 defaults are used and are marked "framework" below.
+ *
+ * Bootstrap derives alert / badge / button shades from the theme colours with tint-color() and shade-color(); the same maths
+ * is done here with color.mix(), so the shades are what Compliance Manager shows for the same theme colours.
+ */
+
+/* ---------- Compliance Manager variables.scss ---------- */
+$primary: #0072ce; // $primary / $yardi-elevate-blue
+$success: #1ead67;
+$warning: #f3c239;
+$danger: #c3392e;
+$info: #00bdff;
+$secondary: #707070;
+$body-color: #212121;
+$header-bg-center: #00bcfe;
+$header-bg: #005db9; // framework value (not in the CM files): the header blue already used by this tool
+$brand-blue: #2991cd; // label.required / .btn-primary-custom
+$brand-blue-hover: #19587c;
+$brand-blue-hover-border: #12405a;
+$kpi-light-green: #94d1b4;
+$kpi-light-red: #d19894;
+
+/* Bootstrap 5.3 colour maths */
+@function tint($c, $w) {
+  @return color.mix(#fff, $c, $w);
+}
+@function shade($c, $w) {
+  @return color.mix(#000, $c, $w);
+}
+
+:root {
+  /* Compliance Manager action buttons (Search / Procedures): Elevate blue, white bold text; secondary (Save / More): light grey */
+  --btn-primary: #{$primary};
+  --btn-primary-hover: #{shade($primary, 15%)};
+  --btn-primary-active: #{shade($primary, 20%)};
+  --btn-secondary: #e9e9e9;
+  --btn-secondary-hover: #d9d9d9;
+  --primary: #{$primary};
+  --primary-hover: #{shade($primary, 15%)}; /* Bootstrap .btn-primary hover */
+  --primary-active: #{shade($primary, 20%)};
+  --primary-dark: #005da8; /* circle-icon hover (CM) */
+  --yardi-elevate-blue: #{$primary};
+  --info: #{$info};
+  --header-bg: #{$header-bg};
+  --header-bg-center: #{$header-bg-center};
+  --accent-blue: #{$brand-blue};
+  --accent-blue-dark: #{$brand-blue-hover};
+
+  /* KPI colours ($kpi-* are aliases of $success / $warning / $danger) */
+  --kpi-green: #{$success};
+  --kpi-yellow: #{$warning};
+  --kpi-red: #{$danger};
+  --kpi-light-green: #{$kpi-light-green};
+  --kpi-light-red: #{$kpi-light-red};
+  --success: #{$success};
+  --warning: #{$warning};
+  --danger: #{$danger};
+
+  /* Bootstrap subtle shades of the theme colours (alerts) */
+  --success-bg: #{tint($success, 80%)};
+  --success-border: #{tint($success, 60%)};
+  --success-text: #{shade($success, 60%)};
+  --warning-bg: #{tint($warning, 80%)};
+  --warning-border: #{tint($warning, 60%)};
+  --warning-text: #{shade($warning, 60%)};
+  --danger-bg: #{tint($danger, 80%)};
+  --danger-border: #{tint($danger, 60%)};
+  --danger-text: #{shade($danger, 60%)};
+  --info-bg: #{tint($info, 80%)};
+  --info-border: #{tint($info, 60%)};
+  --info-text: #{shade($info, 60%)};
+  --primary-bg: #{tint($primary, 80%)};
+  --primary-border: #{tint($primary, 60%)};
+  --primary-text: #{shade($primary, 60%)};
+
+  --body-color: #{$body-color};
+  --secondary: #{$secondary}; /* .badge-secondary */
+  --text-muted: #{$secondary}; /* $secondary */
+  --text-muted: rgba(0, 0, 0, 0.6);
+  --border-color: rgba(0, 0, 0, 0.125); /* .card border / card-footer-no-flex border */
+  --border-subtle: #dddddd; /* .report-table borders */
+  --border-light: #e9e9e9; /* .b-a / .b-b */
+  --control-border: #ced4da; /* .form-control border */
+  --tab-border: #dee2e6; /* nav-tabs border */
+  --yardi-header-blue: #{$header-bg};
+  --page-bg: #fbfbfb;
+  --card-bg: #ffffff;
+  --surface-muted: #f6f6f6;
+  --highlight-bg: #{color.change($primary, $alpha: 0.05)};
+  --table-hover-bg: var(--highlight-bg);
+  --link-color: #0264b3;
+  --surface-alt: #e9ecef; /* Bootstrap-like border / hover grey (CM freq 8) */
+  --gray-no: #cacaca; /* .fa-icon-color-no */
+  --purple: #7713e9; /* .paperApp */
+  --purple-bg: #{tint(#7713e9, 90%)};
+  --purple-border: #{tint(#7713e9, 70%)};
+  --nav-active-bg: #e6f5fa; /* .selected-background */
+  --row-highlight: #e0eef7; /* report-table property row */
+  --radius-card: 0.5rem;
+  --radius-control: 0.5rem;
+  --radius-btn: 0.5rem; /* Compliance Manager buttons (Search / Save / Back to Prospects List): rounded, not square */
+  --shadow-sm: 0 0.125rem 0.25rem rgb(0 0 0 / 8%); /* card shadow */
+  --shadow-md: 0 0.5rem 1rem rgb(0 0 0 / 10%); /* .shadow-md */
+  --shadow-tile-selected: 0 0.5rem 0.5rem rgba(0, 0, 0, 0.3);
+  --shadow-drawer: 0 0 1rem rgba(0, 0, 0, 0.24);
+  --font-size-body: 0.875rem;
+  --font-size-small: 0.766128rem; /* .data-label / text-sm */
+  --font-size-tile-title: 0.9266rem; /* 1.09011628 * 0.85rem */
+  --font-size-section: 1.14rem; /* .text-lg */
+  --font-size-page: 1.375rem;
+  --font-weight-base: 400;
+  --font-weight-bold: 600;
+  --font-weight-medium: 500;
+  --font-family-base: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif;
+  --mandatory-fill: #8ed973; /* macro workbook: mandatory header cells (Accent 6, lighter 40%) */
+  --focus-ring: 0 0 0 1px #ffffff, 0 0 0 2px #0084f1;
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-family-base);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-base);
+  color: var(--body-color);
+  background: var(--page-bg);
+  line-height: 1.5;
+}
+
+b,
+strong {
+  font-weight: var(--font-weight-bold);
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--primary);
+  &:hover {
+    color: var(--primary-dark);
+  }
+}
+
+/* ---------- buttons (Bootstrap .btn with the CM theme colours) ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.375rem 0.9rem;
+  border-radius: var(--radius-btn);
+  border: 1px solid transparent;
+  font: inherit;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.5;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.15s ease-in-out, background-color 0.15s ease-in-out, border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+
+  &:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+  }
+  &:focus-visible {
+    outline: 0;
+    box-shadow: var(--focus-ring);
+  }
+}
+.btn-sm {
+  padding: 0.25rem 0.75rem;
+  font-size: var(--font-size-small);
+}
+/* btn btn-primary */
+.btn-primary {
+  background: var(--btn-primary);
+  border-color: var(--btn-primary);
+  color: #fff;
+  &:hover:not(:disabled) {
+    background: var(--btn-primary-hover);
+    border-color: var(--btn-primary-hover);
+    color: #fff;
+  }
+  &:active:not(:disabled) {
+    background: var(--btn-primary-active);
+    border-color: var(--btn-primary-active);
+  }
+}
+/* btn btn-light: the CM secondary button (Back / Clear / Cancel / menus). Border is #dee2e6 so the edge stays visible on white. */
+.btn-outline,
+.btn-light {
+  background: var(--btn-secondary);
+  border-color: var(--btn-secondary);
+  color: #000;
+  &:hover:not(:disabled) {
+    background: var(--btn-secondary-hover);
+    border-color: var(--btn-secondary-hover);
+    color: #000;
+  }
+}
+/* btn btn-link: the CM tertiary button */
+.btn-ghost,
+.btn-link {
+  background: transparent;
+  border-color: transparent;
+  color: var(--primary);
+  &:hover:not(:disabled) {
+    color: var(--primary-dark);
+    text-decoration: underline;
+  }
+}
+/* btn btn-danger */
+.btn-danger-ghost,
+.btn-danger {
+  background: transparent;
+  color: var(--danger);
+  &:hover:not(:disabled) {
+    background: var(--danger-bg);
+  }
+}
+/* custom CM button */
+.btn-primary-custom {
+  background: var(--accent-blue);
+  border-color: var(--accent-blue);
+  color: #fff;
+  &:hover:not(:disabled) {
+    background: var(--accent-blue-dark);
+    border-color: #{$brand-blue-hover-border};
+    color: #fff;
+  }
+}
+
+/* ---------- form controls (Bootstrap .form-control) ---------- */
+.form-control,
+.form-select,
+select.form-control {
+  width: 100%;
+  box-sizing: border-box; /* Bootstrap: width 100% includes padding and border, so controls never overflow their cell */
+  padding: 0.375rem 0.75rem;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  background: #fff;
+  font: inherit;
+  font-size: var(--font-size-body);
+  line-height: 1.5;
+  color: var(--body-color);
+  transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+  &:focus,
+  &:focus-visible {
+    outline: 0;
+    border-color: #{tint($primary, 50%)};
+    box-shadow: var(--focus-ring);
+  }
+  &.invalid {
+    border-color: var(--danger);
+    background: var(--danger-bg);
+  }
+}
+
+/* ---------- cards (aliases → Angular Cafe .card) ---------- */
+.card-surface {
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-sm);
+}
+.card-pad,
+.card-surface.card-pad {
+  color: var(--body-color);
+  padding: 1.25rem;
+}
+.page > .card,
+.page > section.card {
+  width: 100%;
+  align-self: stretch;
+}
+.muted {
+  color: var(--text-muted);
+}
+
+.edit-hint {
+  margin: 0.4rem 0 0;
+  font-size: var(--font-size-small);
+}
+
+.page {
+  padding: 1.5rem 1.5rem 3rem;
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+}
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid var(--border-color);
+
+  h1 {
+    font-size: var(--font-size-page);
+    font-weight: var(--font-weight-bold);
+    color: var(--body-color);
+    line-height: 1.25;
+    margin-bottom: 0.25rem;
+    &:last-child {
+      margin-bottom: 0;
+    }
+  }
+  p {
+    color: var(--text-muted);
+    max-width: 56rem;
+  }
+}
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+/* Shared module-style settings rows (Go Live Date, Property Code, etc.) */
+.module-settings {
+  display: grid;
+  width: 100%;
+  gap: 0.75rem 1.25rem;
+  /* minmax(0, 1fr) keeps cells from overflowing into the next column */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+}
+.module-settings > .setting,
+.module-settings > .form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+  max-width: 22rem;
+  width: 100%;
+}
+.module-settings .form-control,
+.module-settings etl-date-picker {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+/* ---------- badges (CM: badge-success / -primary / -danger / -warning / -info / -secondary) ----------
+   Fills are the exact theme colours; the text colour is the one Bootstrap picks for each fill (dark on the light fills, white on the dark ones). */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.35em 0.65em;
+  border-radius: var(--radius-control);
+  font-size: 0.75em;
+  font-weight: var(--font-weight-bold);
+  line-height: 1;
+  background: #{$secondary};
+  color: #fff;
+  white-space: nowrap;
+
+  &.chip-ready {
+    background: var(--success);
+    color: var(--body-color);
+  }
+  &.chip-warn {
+    background: var(--warning);
+    color: var(--body-color);
+  }
+  &.chip-error {
+    background: var(--danger);
+    color: #fff;
+  }
+  &.chip-info {
+    background: var(--primary);
+    color: #fff;
+  }
+}
+
+/* ---------- alerts (ngb-alert: alert-info / alert-danger / alert-warning / alert-success) ---------- */
+.alert {
+  border-radius: var(--radius-control);
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--tab-border);
+  background: var(--surface-muted);
+  font-size: var(--font-size-body);
+
+  &.alert-error {
+    background: var(--danger-bg);
+    border-color: var(--danger-border);
+    color: var(--danger-text);
+  }
+  &.alert-warn {
+    background: var(--warning-bg);
+    border-color: var(--warning-border);
+    color: var(--warning-text);
+  }
+  &.alert-success {
+    background: var(--success-bg);
+    border-color: var(--success-border);
+    color: var(--success-text);
+  }
+  &.alert-info {
+    background: var(--info-bg);
+    border-color: var(--info-border);
+    color: var(--info-text);
+  }
+}
+
+/* ---------- status banners (Compliance Manager info banner palette) ---------- */
+.cm-banner {
+  border-radius: var(--radius-control);
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border-color);
+  font-size: var(--font-size-body);
+
+  .banner-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: var(--font-weight-bold);
+  }
+  .banner-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #3acbfd;
+    color: #fff;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    font-style: italic;
+  }
+  &.cm-banner-info {
+    background: #e6f5fa;
+    border-color: #baebfb;
+    color: rgba(0, 0, 0, 0.87);
+  }
+}
+
+/* ---------- progress (Bootstrap .progress) ---------- */
+.progress-track {
+  height: 1rem;
+  border-radius: var(--radius-control);
+  background: #e9ecef;
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  background: var(--primary);
+  transition: width 0.15s linear;
+}
+
+/* ---------- tables: CM .report-table + table.table-sticky-header ---------- */
+.simple-table {
+  width: 100%;
+  min-width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: var(--font-size-body);
+
+  /* table.table-sticky-header th: white, 13px, soft shadow underneath */
+  th {
+    text-align: left;
+    background: #fff;
+    color: var(--body-color);
+    font-size: 13px;
+    font-weight: var(--font-weight-bold);
+    padding: 4px 10px;
+    border-bottom: 2px solid var(--border-subtle);
+    box-shadow: 0 2px 2px -1px rgba(0, 0, 0, 0.4);
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+  td {
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--border-subtle);
+    vertical-align: middle;
+    overflow: hidden;
+  }
+  td .form-control,
+  td select.form-control {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+  th.n,
+  td.n {
+    width: 2.75rem;
+    min-width: 2.75rem;
+    text-align: right;
+  }
+  td.act {
+    width: 6.25rem;
+    min-width: 6.25rem;
+    text-align: right;
+    white-space: nowrap;
+    vertical-align: middle;
+  }
+  td.act .btn {
+    vertical-align: middle;
+  }
+  td.cell-hint {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    font-size: var(--font-size-small);
+    color: var(--text-muted);
+    line-height: 1.35;
+    white-space: normal;
+  }
+  tbody tr:nth-child(even) td {
+    background: #f8f8f8;
+  }
+  tbody tr:nth-child(odd) td {
+    background: #fff;
+  }
+  tbody tr:hover td {
+    background: var(--row-highlight);
+  }
+}
+
+.table-scroll {
+  width: 100%;
+  overflow: auto;
+  max-height: 520px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ---------- nav-tabs (Bootstrap nav-tabs, used by every CM tab strip) ---------- */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  border-bottom: 1px solid var(--tab-border);
+  margin-bottom: 0.75rem;
+}
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: -1px;
+  padding: 0.5rem 1rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
+  background: transparent;
+  font: inherit;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-base);
+  color: var(--primary);
+  cursor: pointer;
+  transition: color 0.15s ease-in-out, background-color 0.15s ease-in-out, border-color 0.15s ease-in-out;
+  &:hover:not(.active) {
+    border-color: #e9ecef #e9ecef var(--tab-border);
+    color: var(--primary-dark);
+  }
+  &:focus-visible {
+    outline: 0;
+    box-shadow: var(--focus-ring);
+  }
+  &.active {
+    color: var(--body-color);
+    background: #fff;
+    border-color: var(--tab-border) var(--tab-border) #fff;
+  }
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  border: 0 !important;
+}
+
+/* ---------- Compliance Manager utility classes (same names and values as custom.scss / common.scss) ---------- */
+.shadow-md {
+  box-shadow: var(--shadow-md) !important;
+}
+.text-lg {
+  font-size: var(--font-size-section) !important;
+}
+.subText {
+  font-size: 85%;
+  opacity: 0.8;
+}
+.line-break {
+  border-bottom: 1px solid #d8d8d8;
+  margin-top: 4px;
+}
+.selected-background {
+  background: var(--nav-active-bg);
+}
+.p-xs {
+  padding: 5px;
+}
+label.required,
+.customBluetext {
+  color: var(--accent-blue) !important;
+}
+.data-group .data-label {
+  margin-bottom: 0;
+  font-size: var(--font-size-small);
+}
+.data-group .data-value {
+  line-height: 1.15rem;
+}
+.kpi-text-red { color: var(--kpi-red); }
+.kpi-text-green { color: var(--kpi-green); }
+.kpi-text-light-green { color: var(--kpi-light-green); }
+.kpi-text-yellow { color: var(--kpi-yellow); }
+.kpi-background-red { background-color: var(--kpi-red); }
+.kpi-background-green { background-color: var(--kpi-green); }
+.kpi-background-yellow { background-color: var(--kpi-yellow); }
+.text-rf-blue { color: var(--accent-blue) !important; }
+.text-rf-green { color: #1fc281 !important; }
+.text-rf-red { color: #de3500 !important; }
+/* information card with a 3px coloured bar on its left edge (.card-info-border) */
+.card-info-border {
+  position: relative;
+  &::before {
+    content: '';
+    display: block;
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 3px;
+    background: var(--primary);
+  }
+  &.green::before { background: #5c9d34; }
+  &.red::before { background: #da5406; }
+  &.blue::before { background: var(--primary); }
+}
+
+@media (max-width: 768px) {
+  .page {
+    padding: 1rem 0.85rem 2rem;
+  }
+}

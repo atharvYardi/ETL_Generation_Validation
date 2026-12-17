@@ -1,0 +1,131 @@
+﻿/*
+ * Underline tabs for the two views of a module (Upload & validate | Results).
+ * Rules applied: one tab bar per page; the active tab is shown by bold text + a 3px bottom bar + aria-current
+ * (never colour alone); 44px tall targets; text >= 4.5:1; focus ring is visible on keyboard focus.
+ * No overflow on this component so it never interferes with the sticky panel below it.
+ */
+:host {
+  display: block;
+}
+
+.module-tabs {
+  border-bottom: 1px solid var(--border-color);
+}
+
+.module-tabs-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.module-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 44px;
+  padding: 0.5rem 0.9rem;
+  /* The bar overlaps the nav's bottom border so the active tab reads as connected to the page */
+  margin-bottom: -1px;
+  border-bottom: 3px solid transparent;
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    color 0.12s var(--ease-ui),
+    background 0.12s var(--ease-ui),
+    border-color 0.12s var(--ease-ui);
+
+  &:hover:not(.module-tab--active) {
+    color: var(--primary);
+    background: var(--surface-alt);
+    border-bottom-color: var(--tab-border);
+
+    .module-tab-icon {
+      color: var(--primary);
+    }
+  }
+
+  &:focus-visible {
+    outline: var(--vt-focus-ring);
+    outline-offset: -2px;
+  }
+
+  &--active {
+    color: var(--primary);
+    font-weight: 700;
+    border-bottom-color: var(--primary);
+
+    .module-tab-icon {
+      color: var(--primary);
+    }
+  }
+}
+
+.module-tab-icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: color 0.12s var(--ease-ui);
+}
+
+/* Status chip: icon + word + tint, every pair >= 4.5:1 */
+.module-tab-chip {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 0.25rem;
+  padding: 0.12rem 0.55rem 0.12rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.3;
+  background: var(--surface-alt);
+  color: var(--text-muted);
+
+  &[data-tone='blue'] {
+    background: var(--row-highlight);
+    color: var(--primary-dark);
+  }
+
+  &[data-tone='pass'] {
+    background: var(--success-bg);
+    color: var(--success-text);
+  }
+
+  &[data-tone='warning'] {
+    background: var(--warning-bg);
+    color: var(--warning-text);
+  }
+
+  &[data-tone='error'] {
+    background: var(--danger-bg);
+    color: var(--danger);
+  }
+}
+
+@media (max-width: 480px) {
+  .module-tab {
+    padding: 0.5rem 0.65rem;
+    gap: 0.4rem;
+    font-size: 0.8125rem;
+  }
+
+  /* Keep both tabs on one line at 420px: drop the decorative tab icon, keep text + status chip */
+  .module-tab-icon {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .module-tab,
+  .module-tab-icon {
+    transition: none;
+  }
+}

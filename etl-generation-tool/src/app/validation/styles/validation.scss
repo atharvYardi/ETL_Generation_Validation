@@ -1,0 +1,137 @@
+/*
+ * Global styles of the Validation Tool (copy) inside the ETL Generation Tool.
+ *
+ * Everything is scoped to `.vt-root` (the Validation page and its sidebar), so the ETL pages are not touched.
+ * The Validation Tool used Bootstrap for buttons, forms and tables; the ETL Generation Tool already has the same Compliance Manager
+ * buttons and form controls (.btn, .btn-primary, .btn-link, .form-control, .form-select ...), so the Validation pages take the
+ * ETL look, and the few Bootstrap classes the ETL styles do not have are defined here from the same ETL design tokens.
+ */
+@use 'ui-patterns';
+
+.vt-root {
+  /* tokens the Validation components use that the ETL tokens do not define */
+  --layout-header-height: 0px; /* the page scrolls inside the ETL page area, so sticky panels stick to its top */
+  --layout-sidebar-width: 220px;
+  --space-page-x: clamp(1rem, 2.5vw, 1.75rem);
+  --space-page-y: 1.25rem;
+  --ease-ui: cubic-bezier(0.2, 0, 0, 1);
+  --control-height: 2.375rem;
+  --vt-focus-ring: 2px solid var(--primary);
+  --focus-ring-offset: 2px;
+  --bs-secondary-color: var(--text-muted);
+  --header-accent: var(--header-bg);
+
+  /* Bootstrap "reboot" defaults the Validation pages were laid out with (the ETL reset removes paragraph/heading spacing) */
+  h4,
+  h5,
+  h6 {
+    margin: 0;
+  }
+  p {
+    margin-bottom: 1rem;
+  }
+  ul,
+  ol {
+    padding-left: 2rem;
+  }
+  label {
+    display: inline-block;
+  }
+  label.btn {
+    display: inline-flex;
+  }
+  table {
+    border-collapse: collapse;
+    caption-side: bottom;
+  }
+  th {
+    text-align: inherit;
+  }
+  img,
+  svg {
+    vertical-align: middle;
+  }
+  .page-header {
+    display: block;
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  /* ---- Bootstrap button / form classes the ETL styles do not have ---- */
+  .btn-lg {
+    padding: 0.5rem 1rem;
+    font-size: var(--font-size-section);
+  }
+  /* CM secondary button (Save / More): light grey, dark text */
+  .btn-outline-primary,
+  .btn-outline-secondary {
+    background: var(--btn-secondary);
+    border-color: var(--btn-secondary);
+    color: #000;
+    &:hover:not(:disabled):not(.disabled) {
+      background: var(--btn-secondary-hover);
+      border-color: var(--btn-secondary-hover);
+      color: #000;
+    }
+  }
+  .btn-danger {
+    background: var(--danger);
+    border-color: var(--danger);
+    color: #fff;
+    &:hover:not(:disabled):not(.disabled) {
+      background: var(--danger-text);
+      border-color: var(--danger-text);
+      color: #fff;
+    }
+  }
+  .btn.disabled,
+  a.btn[aria-disabled='true'] {
+    opacity: 0.65;
+    pointer-events: none;
+  }
+  .form-select-sm,
+  .form-control-sm {
+    padding: 0.25rem 0.5rem;
+    font-size: var(--font-size-small);
+  }
+  .form-select {
+    width: auto;
+    min-width: 0;
+    padding-right: 2rem;
+  }
+  .form-label {
+    margin-bottom: 0.25rem;
+    font-weight: var(--font-weight-bold);
+  }
+  .text-danger {
+    color: var(--danger) !important;
+  }
+
+  /* ---- Bootstrap tables ---- */
+  .table {
+    width: 100%;
+    margin-bottom: 1rem;
+    color: var(--body-color);
+    vertical-align: top;
+    border-color: var(--border-subtle);
+    > :not(caption) > * > * {
+      padding: 0.5rem 0.5rem;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+  }
+  .table-sm > :not(caption) > * > * {
+    padding: 0.25rem 0.25rem;
+  }
+  .table-responsive {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* keyboard focus on links and buttons that have no ETL focus style of their own */
+  a:focus-visible,
+  select:focus-visible,
+  input:focus-visible {
+    outline: var(--vt-focus-ring);
+    outline-offset: var(--focus-ring-offset);
+  }
+}

@@ -1,0 +1,164 @@
+@if (!layout()) {
+  <p class="muted">No result layout configured for this module.</p>
+} @else if (!runtime()) {
+  <p class="muted">Run validation to populate result grids.</p>
+} @else {
+  @if (summary().length) {
+    <div class="summary-box">
+      @for (item of summary(); track item.label) {
+        <div class="summary-row">
+          <span class="summary-label">{{ item.label }}</span>
+          <span class="summary-value">{{ item.value || '—' }}</span>
+        </div>
+      }
+    </div>
+  }
+
+  @let g = grid();
+  @if (g) {
+    @if (g.rows.length > 0) {
+      <div class="grid-toolbar">
+        <div class="filter-chips" role="group" aria-label="Filter rows by result">
+          <button type="button" class="chip" [class.active]="rowFilter() === 'all'" (click)="rowFilter.set('all')">
+            All <span class="chip-count">{{ rowCounts().all }}</span>
+          </button>
+          @if (rowCounts().fail + rowCounts().pass > 0) {
+            <button type="button" class="chip chip--fail" [class.active]="rowFilter() === 'fail'" (click)="rowFilter.set('fail')">
+              ✕ Errors <span class="chip-count">{{ rowCounts().fail }}</span>
+            </button>
+            <button type="button" class="chip chip--pass" [class.active]="rowFilter() === 'pass'" (click)="rowFilter.set('pass')">
+              ✓ Passed <span class="chip-count">{{ rowCounts().pass }}</span>
+            </button>
+          }
+        </div>
+        <input
+          type="search"
+          class="grid-search"
+          placeholder="Search rows…"
+          aria-label="Search rows"
+          [ngModel]="searchText()"
+          (ngModelChange)="searchText.set($event)"
+          [ngModelOptions]="{ standalone: true }"
+        />
+        <span class="grid-count" aria-live="polite">Showing {{ rowOrder().length }} of {{ g.rows.length }}</span>
+        @if (filtersActive()) {
+          <button type="button" class="grid-link" (click)="clearFilters()">Clear filters</button>
+        }
+      </div>
+    }
+
+    @if (g.rows.length === 0) {
+      <div class="empty-sheet">
+        <strong>No data in this sheet yet.</strong>
+        <span>
+          Select this validation on the Setup page, load its files and press
+          <em>Validate selected</em>.
+        </span>
+      </div>
+    } @else if (rowOrder().length === 0) {
+      <div class="empty-sheet">
+        <strong>No rows match the current filters.</strong>
+        <button type="button" class="grid-link" (click)="clearFilters()">Clear filters</button>
+      </div>
+    } @else {
+      <div class="validation-grid-scroll">
+        <div class="validation-grid" [style.--grid-cols]="g.columns.length" [style.grid-template-columns]="gridTemplate()">
+          @for (placement of groupPlacements(g.groups); track $index) {
+            <div
+              class="group-head"
+              [class.is-spacer]="placement.group.kind === 'spacer'"
+              [style.grid-row]="1"
+              [style.grid-column]="placement.startCol + ' / span ' + placement.group.span"
+            >
+              {{ placement.group.label }}
+            </div>
+          }
+
+          @for (col of g.columns; track $index; let ci = $index) {
+            @if (col.kind === 'spacer') {
+              <div class="col-head spacer-head" [style.grid-row]="2" [style.grid-column]="ci + 1"></div>
+            } @else {
+              <button
+                type="button"
+                class="col-head"
+                [style.grid-row]="2"
+                [style.grid-column]="ci + 1"
+                (click)="toggleSort(ci, col)"
+              >
+                <span>{{ col.header }}</span>
+                <span class="sort-icon" [class.active]="sortColumnIndex() === ci">{{
+                  sortIcon(ci)
+                }}</span>
+              </button>
+            }
+          }
+
+          @for (rowIndex of rowOrder(); track dataRowKey(rowIndex); let ri = $index) {
+            @let sheetRow = g.dataRowNumbers[rowIndex];
+            @for (col of g.columns; track col.colIndex ?? $index; let ci = $index) {
+              @if (col.kind === 'spacer') {
+                <div
+                  class="grid-spacer"
+                  aria-hidden="true"
+                  [style.grid-row]="ri + 3"
+                  [style.grid-column]="ci + 1"
+                ></div>
+              } @else if (isBooleanResultCell(col, cellAt(g, rowIndex, ci))) {
+                @let cell = cellAt(g, rowIndex, ci);
+                @let tone = matchTone(cell, col);
+                <div
+                  class="match-pill"
+                  [class.match-pass]="tone === 'pass'"
+                  [class.match-fail]="tone === 'fail'"
+                  [title]="cell.text"
+                  [style.grid-row]="ri + 3"
+                  [style.grid-column]="ci + 1"
+                >
+                  {{ cell.text }}
+                </div>
+              } @else {
+                <input
+                  class="form-cell-input"
+                  type="text"
+                  [attr.name]="'grid-' + sheetRow + '-' + (col.colIndex ?? ci)"
+                  [style.grid-row]="ri + 3"
+                  [style.grid-column]="ci + 1"
+                  [ngModel]="cellAt(g, rowIndex, ci).text"
+                  (ngModelChange)="onFieldEdit(sheetRow, col, $event)"
+                  [readonly]="!isCellEditable(col, cellAt(g, rowIndex, ci))"
+                  [attr.aria-label]="col.groupLabel + ' ' + col.header"
+                />
+              }
+            }
+          }
+        </div>
+      </div>
+    }
+  }
+
+  @for (table of extras(); track table.title) {
+    <section class="extra-block">
+      <h3>{{ table.title }}</h3>
+      <div class="validation-grid-scroll compact">
+        <div class="validation-grid extras-grid" [style.--grid-cols]="table.headers.length">
+          @for (h of table.headers; track $index; let ci = $index) {
+            <div class="col-head static" [style.grid-row]="1" [style.grid-column]="ci + 1">{{ h }}</div>
+          }
+          @for (row of table.rows; track $index; let ri = $index) {
+            @for (cell of row; track $index; let ci = $index) {
+              <input
+                class="form-cell-input"
+                type="text"
+                readonly
+                [style.grid-row]="ri + 2"
+                [style.grid-column]="ci + 1"
+                [value]="cell"
+                [class.neg]="extraCellClass(cell)"
+              />
+            }
+          }
+        </div>
+      </div>
+    </section>
+  }
+}

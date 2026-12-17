@@ -1,0 +1,134 @@
+<div class="page">
+  <header class="page-header">
+    <div>
+      <h1>Layout Mapping</h1>
+    </div>
+    <div class="row-actions">
+      <label class="btn btn-outline">
+        Import
+        <input type="file" class="visually-hidden" accept=".xlsx,.xls,.xlsm" (change)="onImport($event)" />
+      </label>
+      <button type="button" class="btn btn-outline" [disabled]="!svc.active()" (click)="svc.exportExcel()">Export to Excel</button>
+      <button type="button" class="btn btn-primary" (click)="svc.save()">{{ svc.dirty() ? 'Save changes' : 'Save' }}</button>
+    </div>
+  </header>
+
+  <section class="card-surface card-pad">
+    <h2 class="card-title">Client layout in use</h2>
+    <div class="toolbar">
+      <select class="form-control profile" aria-label="Layout in use" (change)="svc.select(value($event))">
+        <option value="" [selected]="svc.activeName() === ''">None (standard rules)</option>
+        @for (p of svc.profiles(); track p.name) {
+          <option [value]="p.name" [selected]="p.name === svc.activeName()">{{ p.name }}</option>
+        }
+      </select>
+      <button type="button" class="btn btn-danger-ghost btn-sm" [disabled]="!svc.active()" (click)="remove()">Delete this layout</button>
+      <span class="spacer"></span>
+      <input class="form-control name" type="text" placeholder="New layout name, e.g. the client" [value]="newName()" (input)="newName.set(value($event))" (keydown.enter)="add()" aria-label="New layout name" />
+      <button type="button" class="btn btn-outline btn-sm" (click)="add()">Add layout</button>
+    </div>
+    <p class="muted hint">
+      @if (svc.active(); as a) {
+        The layout <strong>{{ a.name }}</strong> is used by every run. Choose "None" to go back to the standard rules.
+      } @else {
+        "None" is chosen, so the standard header names are expected and the mapping tables are hidden. Pick a layout in the list above to edit it, or add a new one.
+      }
+    </p>
+  </section>
+
+  @if (svc.active(); as a) {
+    <section class="card-surface card-pad">
+      <div class="section-head">
+        <h2 class="card-title">Property Matrix columns</h2>
+        <button type="button" class="btn btn-outline btn-sm" [disabled]="detecting()" (click)="detect()" title="Fills this layout from the Property Matrix and Compliance Workbooks added on the Dashboard">
+          {{ detecting() ? 'Reading files…' : 'Detect from my files' }}
+        </button>
+      </div>
+      <p class="muted hint">Type the header this client uses for each field. For several possible headers, separate them with | . Leave blank to use the tool's own names.</p>
+      <div class="table-scroll">
+        <table class="simple-table layout-matrix">
+          <thead><tr><th>Tool field</th><th>Header in the client's Property Matrix</th><th>The tool also tries</th></tr></thead>
+          <tbody>
+            @for (f of fields; track f.field) {
+              <tr>
+                <td class="field">{{ f.label }}</td>
+                <td><input class="form-control" [value]="a.layout.matrix[f.field].join(' | ')" (change)="setField(f.field, $event)" [attr.aria-label]="f.label + ' header'" /></td>
+                <td class="muted cell-hint">{{ f.builtin.join(' | ') }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card-surface card-pad">
+      <div class="section-head">
+        <h2 class="card-title">Matrix program columns</h2>
+        <button type="button" class="btn btn-outline btn-sm" (click)="svc.addProgram()">Add row</button>
+      </div>
+      <p class="muted hint">Columns of the Property Matrix that mark a program: any value in the column makes the property affordable. Project_Type A / B / D / E, or blank for affordable only. When filled in, these decide Affordable and Project_Type for the Property ETL.</p>
+      <div class="table-scroll">
+        <table class="simple-table programs">
+          <thead><tr><th>Header in the client's Property Matrix</th><th>Project_Type</th><th></th></tr></thead>
+          <tbody>
+            @for (p of a.layout.matrixPrograms; track $index) {
+              <tr>
+                <td><input class="form-control" [value]="p.header" (input)="svc.updateProgram($index, { header: value($event) })" aria-label="Matrix header" /></td>
+                <td>
+                  <select class="form-control type" (change)="svc.updateProgram($index, { projectType: value($event) })" aria-label="Project_Type">
+                    <option value="" [selected]="p.projectType === ''">(affordable only)</option>
+                    @for (t of types; track t) { <option [value]="t" [selected]="p.projectType === t">{{ t }}</option> }
+                  </select>
+                </td>
+                <td class="act"><button type="button" class="btn btn-danger-ghost btn-sm" (click)="svc.removeProgram($index)" aria-label="Remove row">Remove</button></td>
+              </tr>
+            } @empty {
+              <tr><td colspan="3" class="muted empty">None. The compliance rules below decide.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card-surface card-pad">
+      <div class="section-head">
+        <h2 class="card-title">Compliance Workbook program rules</h2>
+        <button type="button" class="btn btn-outline btn-sm" (click)="svc.addRule()">Add row</button>
+      </div>
+      <p class="muted hint">
+        A rule applies when its sheet holds data (header on row 2, data from row 3): anywhere to the right of the property code, or in the column named. Used when the matrix has no program columns.
+        @if (a.layout.compliance.length === 0) {
+          No rules yet, so the standard ones apply: @for (d of defaults; track $index) { <span class="chip-rule">{{ d.sheet }} → {{ d.projectType }}</span> }
+        }
+      </p>
+      <div class="table-scroll">
+        <table class="simple-table rules">
+          <thead><tr><th>Compliance sheet</th><th>Column on that sheet (blank = any data)</th><th>Project_Type</th><th></th></tr></thead>
+          <tbody>
+            @for (r of a.layout.compliance; track $index) {
+              <tr>
+                <td><input class="form-control" [value]="r.sheet" (input)="svc.updateRule($index, { sheet: value($event) })" aria-label="Compliance sheet" /></td>
+                <td><input class="form-control" [value]="r.column" (input)="svc.updateRule($index, { column: value($event) })" aria-label="Column" /></td>
+                <td>
+                  <select class="form-control type" (change)="svc.updateRule($index, { projectType: value($event) })" aria-label="Project_Type">
+                    @for (t of types; track t) { <option [value]="t" [selected]="r.projectType === t">{{ t }}</option> }
+                  </select>
+                </td>
+                <td class="act"><button type="button" class="btn btn-danger-ghost btn-sm" (click)="svc.removeRule($index)" aria-label="Remove row">Remove</button></td>
+              </tr>
+            } @empty {
+              <tr><td colspan="4" class="muted empty">None. The standard rules apply.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="muted hint">A = 50059 / Section 8, B = Tax Credit, D = HOME, E = Rural Development.</p>
+    </section>
+
+    @if (svc.issues().length > 0) {
+      <div class="alert alert-error" role="alert">
+        @for (m of svc.issues(); track $index) { <div>{{ m }}</div> }
+      </div>
+    }
+  }
+</div>

@@ -1,0 +1,99 @@
+<div class="page">
+  <header class="page-header">
+    <div>
+      <h1>COA Mapping</h1>
+    </div>
+    <div class="row-actions">
+      <label class="btn btn-outline">
+        Import
+        <input type="file" class="visually-hidden" accept=".xlsx,.xls,.xlsm" (change)="onImport($event)" />
+      </label>
+      <button type="button" class="btn btn-outline" (click)="svc.exportExcel()">Export to Excel</button>
+      <button type="button" class="btn btn-primary" (click)="svc.save()">{{ svc.dirty() ? 'Save changes' : 'Save' }}</button>
+    </div>
+  </header>
+
+  <section class="cm-banner cm-banner-info" aria-label="Notes">
+    <div class="banner-title"><span class="banner-icon" aria-hidden="true">i</span> Notes</div>
+    <table class="notes">
+      <thead><tr><th>Column Name</th><th>Notes</th></tr></thead>
+      <tbody>
+        @for (n of svc.notes(); track n.column) {
+          <tr><td class="note-col">{{ n.column }}</td><td>{{ n.note }}</td></tr>
+        }
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card-surface card-pad">
+    <div class="toolbar">
+      <input class="form-control search" type="search" placeholder="Search charge codes" [value]="query()" (input)="query.set($any($event.target).value)" aria-label="Search charge codes" />
+      <span class="muted">{{ svc.filled().length }} mapped · {{ svc.issues().length }} issue(s)</span>
+      <span class="spacer"></span>
+      <button type="button" class="btn btn-outline btn-sm" (click)="svc.add(1)">Add row</button>
+      <button type="button" class="btn btn-outline btn-sm" (click)="svc.add(10)">Add 10 rows</button>
+      <button type="button" class="btn btn-danger-ghost btn-sm" (click)="svc.clear()">Clear all</button>
+    </div>
+
+    @if (svc.issues().length > 0) {
+      <div class="alert alert-error" role="alert">
+        {{ svc.issues().length }} validation issue(s). Fix the highlighted rows before generating Charges and Prepayments.
+      </div>
+    }
+
+    <div class="table-scroll">
+      <table class="simple-table coa">
+        <thead>
+          <tr>
+            <th class="n">#</th>
+            @for (h of svc.headers(); track h) { <th>{{ h }}</th> }
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (v of visible(); track v.i) {
+            <tr>
+              <td class="n muted">{{ v.i + 1 }}</td>
+              <td><input class="form-control" [class.invalid]="svc.issuesOf(v.i).length > 0 && !v.r.source.trim()" [value]="v.r.source" (input)="set(v.i, 'source', $event)" aria-label="Source Charge Code" /></td>
+              <td><input class="form-control" [class.invalid]="svc.issuesOf(v.i).length > 0 && !v.r.voyager.trim()" [value]="v.r.voyager" (input)="set(v.i, 'voyager', $event)" aria-label="Voyager Charge Code" /></td>
+              <td><input class="form-control" [value]="v.r.description" (input)="set(v.i, 'description', $event)" aria-label="Charge Description" /></td>
+              <td>
+                <input class="form-control" [value]="v.r.chargeType" (input)="set(v.i, 'chargeType', $event)" list="coa-types" aria-label="Charge Type" />
+              </td>
+              <td>
+                <select class="form-control" (change)="set(v.i, 'subsidy', $event)" aria-label="Is Subsidy Charge Code">
+                  <option value="" [selected]="v.r.subsidy === ''"></option>
+                  <option value="Yes" [selected]="v.r.subsidy === 'Yes'">Yes</option>
+                  <option value="No" [selected]="v.r.subsidy === 'No'">No</option>
+                </select>
+              </td>
+              <td>
+                @if (svc.suspenseIsCode()) {
+                  <input class="form-control" [value]="v.r.suspense" (input)="set(v.i, 'suspense', $event)" aria-label="Suspense Charge Code" />
+                } @else {
+                  <select class="form-control" (change)="set(v.i, 'suspense', $event)" aria-label="Is Suspense Charge Code">
+                    <option value="" [selected]="v.r.suspense === ''"></option>
+                    <option value="Yes" [selected]="v.r.suspense === 'Yes'">Yes</option>
+                    <option value="No" [selected]="v.r.suspense === 'No'">No</option>
+                  </select>
+                }
+              </td>
+              <td class="act"><button type="button" class="btn btn-danger-ghost btn-sm" (click)="svc.remove(v.i)" aria-label="Remove row">Remove</button></td>
+            </tr>
+            @if (svc.issuesOf(v.i).length > 0) {
+              <tr class="issue-row">
+                <td></td>
+                <td colspan="7" class="issue">@for (is of svc.issuesOf(v.i); track $index) { <span>{{ is.message }} </span> }</td>
+              </tr>
+            }
+          } @empty {
+            <tr><td colspan="8" class="muted empty">No rows match.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <datalist id="coa-types">
+      @for (t of typeOptions; track t) { <option [value]="t"></option> }
+    </datalist>
+  </section>
+</div>

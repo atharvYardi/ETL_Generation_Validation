@@ -1,0 +1,229 @@
+<section
+  class="upload-panel"
+  [class.upload-panel--yardi]="appearance() === 'yardi'"
+  [class.upload-panel--dashboard]="appearance() === 'dashboard'"
+  [class.upload-panel--compact]="compact()"
+  [class.upload-panel--has-file]="hasFile()"
+  [class.upload-panel--drag]="dragOver()"
+  [class.upload-panel--invalid]="invalid() || rejectMessage()"
+  [attr.data-variant]="iconVariant()"
+  (dragover)="onDragOver($event)"
+  (dragleave)="onDragLeave($event)"
+  (drop)="onDrop($event)"
+>
+  @if (appearance() === 'dashboard') {
+    @if (hasFile()) {
+      <div class="dash-upload dash-upload--filled" role="status">
+        <span class="dash-upload-icon" aria-hidden="true">📄</span>
+        <p class="dash-upload-title">{{ label() }}</p>
+        <p class="upload-summary dash-upload-summary">
+          <span class="chip chip-ready">Workbook loaded</span>
+          @if (fileName()) {
+            <span class="muted" [title]="fileName() ?? ''">{{ fileName() }}</span>
+          }
+          @if (fileDetailMeta(); as meta) {
+            <span class="muted">{{ meta }}</span>
+          }
+        </p>
+        <div class="dash-upload-actions">
+          @if (allowFolder()) {
+            <label class="btn btn-primary btn-sm">
+              Browse Folder
+              <input type="file" class="visually-hidden" webkitdirectory multiple (change)="onPickFolder($event)" />
+            </label>
+          }
+          <label class="btn btn-outline btn-sm">
+            Browse Files
+            <input
+              type="file"
+              class="visually-hidden"
+              [attr.multiple]="multiple() ? '' : null"
+              [accept]="accept()"
+              (change)="onPick($event)"
+            />
+          </label>
+          <button type="button" class="btn btn-ghost btn-sm" (click)="clear.emit()">Clear</button>
+        </div>
+      </div>
+    } @else {
+      <div
+        class="dash-upload cafe-dropzone"
+        [class.cafe-dropzone--over]="dragOver()"
+        [class.over]="dragOver()"
+      >
+        <span class="dash-upload-icon" aria-hidden="true">📁</span>
+        <p class="dash-upload-title">
+          {{ label() }}
+          @if (required()) {
+            <span class="req">*</span>
+          }
+        </p>
+        @if (description()) {
+          <p class="dash-upload-desc muted">{{ description() }}</p>
+        }
+        <p class="muted dash-upload-help">Drag files here or click Browse</p>
+        <div class="dash-upload-actions">
+          @if (allowFolder()) {
+            <label class="btn btn-primary btn-sm">
+              Browse Folder
+              <input type="file" class="visually-hidden" webkitdirectory multiple (change)="onPickFolder($event)" />
+            </label>
+          }
+          <label class="btn btn-outline btn-sm">
+            Browse Files
+            <input
+              type="file"
+              class="visually-hidden"
+              [attr.multiple]="multiple() ? '' : null"
+              [accept]="accept()"
+              [attr.aria-label]="'Choose file for ' + label()"
+              (change)="onPick($event)"
+            />
+          </label>
+        </div>
+      </div>
+    }
+  } @else {
+    <header class="upload-panel-head">
+      @if (appearance() === 'yardi') {
+        <span class="panel-icon" aria-hidden="true">
+          <app-icon [name]="hasFile() ? 'file-check' : iconName()" [size]="compact() ? 18 : 22" />
+        </span>
+      }
+      <div class="upload-panel-head-text">
+        <h3 class="upload-panel-title">{{ label() }}</h3>
+        @if (description()) {
+          <p class="upload-panel-desc">{{ description() }}</p>
+        }
+      </div>
+      @if (hasFile()) {
+        <span class="badge-done"><app-icon name="check" [size]="11" [stroke]="3" /> Loaded</span>
+      } @else if (required()) {
+        <span class="badge-req">Required</span>
+      } @else {
+        <span class="badge-opt">Optional</span>
+      }
+    </header>
+
+    @if (hasFile()) {
+      <div class="file-selected" role="status">
+        <div
+          class="file-selected-icon"
+          [class.file-selected-icon--blue]="appearance() === 'yardi' && iconVariant() === 'blue'"
+          [class.file-selected-icon--green]="appearance() === 'yardi' && iconVariant() === 'green'"
+          [class.file-selected-icon--purple]="appearance() === 'yardi' && iconVariant() === 'purple'"
+          aria-hidden="true"
+        >
+          <app-icon name="file-spreadsheet" [size]="compact() ? 18 : 22" />
+        </div>
+        <div class="file-selected-body">
+          @if (appearance() === 'yardi') {
+            <div class="file-selected-line">
+              <span class="file-selected-name" [title]="fileName() ?? ''">{{ fileName() }}</span>
+              @if (fileDetailMeta(); as meta) {
+                <span class="file-selected-paren">{{ meta }}</span>
+              }
+            </div>
+          } @else {
+            <div class="file-selected-name">{{ fileName() }}</div>
+            <div class="file-selected-meta">
+              <span class="status-chip" [attr.data-state]="invalid() ? 'invalid' : 'ready'">
+                {{ invalid() ? 'Needs attention' : 'File selected' }}
+              </span>
+              @if (fileSizeLabel()) {
+                <span class="file-size">{{ fileSizeLabel() }}</span>
+              }
+            </div>
+          }
+        </div>
+        <div class="file-selected-actions">
+          @if (allowFolder()) {
+            <label class="btn btn-sm btn-replace-yardi btn-add-folder" title="Add every workbook in a folder">
+              <app-icon name="folder" [size]="14" />
+              Add folder
+              <input type="file" class="visually-hidden" webkitdirectory multiple (change)="onPickFolder($event)" />
+            </label>
+          }
+          <label
+            class="btn btn-sm btn-replace-yardi"
+            [class.btn-outline-secondary]="appearance() !== 'yardi'"
+            [class.btn-replace]="appearance() === 'yardi'"
+          >
+            <app-icon name="replace" [size]="14" />
+            Replace
+            <input
+              type="file"
+              class="visually-hidden"
+              [attr.multiple]="folderMode() ? '' : multiple() ? '' : null"
+              [attr.webkitdirectory]="folderMode() ? '' : null"
+              [accept]="accept()"
+              (change)="onPick($event)"
+            />
+          </label>
+          <button type="button" class="btn-icon-trash" title="Remove file" aria-label="Remove file" (click)="clear.emit()">
+            <app-icon name="trash" [size]="17" />
+          </button>
+        </div>
+      </div>
+    } @else {
+      <label class="drop-zone" [class.drop-zone--yardi-empty]="appearance() === 'yardi'">
+        <span class="drop-icon" aria-hidden="true">
+          <app-icon [name]="dragOver() ? 'download' : 'upload-cloud'" [size]="compact() ? 20 : 24" />
+        </span>
+        <span class="drop-copy">
+          @if (dragOver()) {
+            <span class="drop-title">Drop to upload</span>
+          } @else {
+            <span class="drop-title">
+              @if (multiple()) {
+                Drag &amp; drop Excel workbooks here
+              } @else if (folderMode()) {
+                Drag a folder or browse for Excel workbooks
+              } @else {
+                Drag &amp; drop your file here
+              }
+            </span>
+            <span class="drop-sub">or click to browse · {{ formatHint() }}</span>
+          }
+        </span>
+        <span class="browse-btn">Browse files</span>
+        <input
+          type="file"
+          class="visually-hidden"
+          [attr.multiple]="folderMode() ? '' : multiple() ? '' : null"
+          [attr.webkitdirectory]="folderMode() ? '' : null"
+          [accept]="accept()"
+          [attr.aria-label]="'Choose file for ' + label()"
+          (change)="onPick($event)"
+        />
+      </label>
+      @if (allowFolder()) {
+        <div class="folder-row">
+          <label class="btn btn-sm btn-add-folder" title="Add every workbook in a folder">
+            <app-icon name="folder" [size]="14" />
+            Browse folder
+            <input
+              type="file"
+              class="visually-hidden"
+              webkitdirectory
+              multiple
+              [attr.aria-label]="'Choose folder for ' + label()"
+              (change)="onPickFolder($event)"
+            />
+          </label>
+          <span class="folder-row-note">or drop a whole folder onto this panel</span>
+        </div>
+      }
+    }
+  }
+
+  @if (rejectMessage(); as msg) {
+    <p class="upload-error" role="alert">
+      <app-icon name="alert-triangle" [size]="14" />
+      {{ msg }}
+    </p>
+  }
+  @if (hint()) {
+    <p class="upload-hint">{{ hint() }}</p>
+  }
+</section>

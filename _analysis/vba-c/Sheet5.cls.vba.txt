@@ -1,0 +1,60 @@
+Attribute VB_Name = "Sheet5"
+Attribute VB_Base = "0{00020820-0000-0000-C000-000000000046}"
+Attribute VB_GlobalNameSpace = False
+Attribute VB_Creatable = False
+Attribute VB_PredeclaredId = True
+Attribute VB_Exposed = True
+Attribute VB_TemplateDerived = False
+Attribute VB_Customizable = True
+Option Explicit
+Public Sub Validate_Aff_Building()
+    Dim lastRow As Long
+    Dim i As Long
+    Dim valB As String
+    Dim sheetName As String
+    sheetName = Me.name   ' ETL_Aff_Building
+    ' Find last row
+    lastRow = Me.Cells(Me.Rows.Count, "B").End(xlUp).Row
+    For i = 3 To lastRow
+        ' =====================================
+        ' 1??  VALIDATE Building_Code (Column B)
+        ' =====================================
+        valB = Trim$(Me.Cells(i, "B").Value)
+        Me.Cells(i, "B").Interior.Color = xlNone
+        If valB = "" Then
+            Me.Cells(i, "B").Interior.Color = vbYellow
+            LogError sheetName, "Building_Code", i, "Building_Code cannot be blank"
+        ElseIf Len(valB) > 10 Then
+            Me.Cells(i, "B").Interior.Color = vbYellow
+            LogError sheetName, "Building_Code", i, "Building_Code cannot exceed 10 characters"
+        End If
+        ' ====================================================
+        ' 2??  VALIDATE BIN_Acquisition (K) & BIN_Rehab (L)
+        '       ONLY highlight & log — do NOT change values
+        ' ====================================================
+        Dim binA As String, binR As String
+        binA = Trim$(Me.Cells(i, "K").Value)
+        binR = Trim$(Me.Cells(i, "L").Value)
+        Me.Cells(i, "K").Interior.Color = xlNone
+        Me.Cells(i, "L").Interior.Color = xlNone
+        If binA = "" And binR = "" Then
+            Me.Cells(i, "K").Interior.Color = vbYellow
+            Me.Cells(i, "L").Interior.Color = vbYellow
+            LogError sheetName, "BIN_Acquisition / BIN_Rehab", i, _
+                     "Both BIN_Acquisition and BIN_Rehab are blank"
+        End If
+        ' ===============================================
+        ' 3??  VALIDATE Placed_In_Service_Date (Column I)
+        '     If blank ? highlight & set 01/01/1900
+        ' ===============================================
+        Dim dateVal As Variant
+        dateVal = Me.Cells(i, "I").Value
+        Me.Cells(i, "I").Interior.Color = xlNone
+        If Trim$(dateVal) = "" Then
+            Me.Cells(i, "I").Interior.Color = vbYellow
+            Me.Cells(i, "I").Value = DateValue("01/01/1900")
+            LogError sheetName, "Placed_In_Service_Date", i, _
+                     "Placed_In_Service_Date was blank. Defaulted to 01/01/1900."
+        End If
+    Next i
+End Sub

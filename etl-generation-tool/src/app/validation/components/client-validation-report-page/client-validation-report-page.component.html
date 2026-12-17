@@ -1,0 +1,166 @@
+<div class="results-page client-report-page">
+  <header class="page-hero">
+    <div class="page-title-row">
+      <div>
+        <h1 class="page-title">Client Validation Report</h1>
+        @if (activeLabel()) {
+          <p class="page-sub">
+            Voyager comparison view for <strong>{{ activeLabel() }}</strong>. Uses existing validation results only.
+          </p>
+        }
+      </div>
+      <div class="export-bar">
+        <button
+          type="button"
+          class="btn btn-primary btn-sm"
+          [disabled]="!hasData() || !exportSupported() || exportBusy()"
+          (click)="downloadClientReport()"
+        >
+          {{ exportBusy() ? 'Exporting…' : 'Download client report' }}
+        </button>
+        @if (multiProperty() && batch.properties().length > 1) {
+          <button
+            type="button"
+            class="btn btn-outline-primary btn-sm"
+            [disabled]="!exportSupported() || exportBusy()"
+            (click)="downloadAllProperties()"
+          >
+            Download all properties
+          </button>
+        }
+      </div>
+    </div>
+    @if (message(); as msg) {
+      <p class="export-message" role="alert">{{ msg }}</p>
+    }
+  </header>
+
+  <section class="card-surface filters">
+    <label>
+      Validation type
+      <select
+        class="form-select form-select-sm"
+        [value]="activeModuleId()"
+        (change)="onModuleChange($any($event.target).value)"
+      >
+        @for (m of modules(); track m.id) {
+          <option [value]="m.id">{{ m.label }}</option>
+        }
+      </select>
+    </label>
+    @if (multiProperty()) {
+      <label>
+        Property
+        <select
+          class="form-select form-select-sm"
+          [value]="selectedPropertyId() ?? ''"
+          (change)="onPropertyChange($any($event.target).value)"
+        >
+          @for (p of batch.properties(); track p.id) {
+            <option [value]="p.id">{{ p.code || p.name }}</option>
+          }
+        </select>
+      </label>
+    }
+    <label>
+      Status
+      <select
+        class="form-select form-select-sm"
+        [value]="statusFilter()"
+        (change)="statusFilter.set($any($event.target).value)"
+      >
+        <option value="all">All</option>
+        <option value="Pass">Pass</option>
+        <option value="Partial">Partial</option>
+        <option value="Fail">Fail</option>
+      </select>
+    </label>
+    <label class="search-field">
+      Search
+      <input
+        type="search"
+        class="form-control form-control-sm"
+        placeholder="Unit, name, T-code…"
+        [value]="searchText()"
+        (input)="searchText.set($any($event.target).value)"
+      />
+    </label>
+  </section>
+
+  @if (!exportSupported()) {
+    <div class="callout info card-surface">
+      <strong>Client-format export</strong>
+      <p>
+        Grid preview uses validation sheet data when available. Client-layout Excel export is currently
+        enabled for <strong>Security Deposit</strong>, <strong>Lease Charges</strong>, and
+        <strong>Charge &amp; Prepay</strong>; other modules keep the standard validation export on Results.
+      </p>
+    </div>
+  }
+
+  @if (!hasData()) {
+    <div class="callout info card-surface">
+      <strong>No rows yet</strong>
+      <p>
+        @if (moduleValidated()) {
+          Validation ran but this module has no client report rows on the workbook.
+        } @else {
+          Run validation for {{ activeLabel() }} on
+          <a [routerLink]="['/validation/setup', activeModuleId()]">Upload &amp; validate</a>, then return here.
+        }
+      </p>
+    </div>
+  } @else {
+    <div class="validation-grid-scroll">
+      <div
+        class="client-report-grid"
+        [class.cols-10]="clientReportColumns().length === 10 && activeModuleId() !== 'charge-prepay'"
+        [class.cols-11]="clientReportColumns().length === 11 && activeModuleId() !== 'charge-prepay'"
+        [class.cols-cp]="activeModuleId() === 'charge-prepay'"
+      >
+        @for (col of clientReportColumns(); track col.key; let ci = $index) {
+          <button
+            type="button"
+            class="col-head"
+            [style.grid-row]="1"
+            [style.grid-column]="ci + 1"
+            (click)="toggleSort(col.key)"
+          >
+            <span>{{ col.label }}</span>
+            <span class="sort-icon" [class.active]="sortKey() === col.key">{{ sortIcon(col.key) }}</span>
+          </button>
+        }
+
+        @for (row of filteredRows(); track row.sourceSheetRow; let ri = $index) {
+          @for (col of clientReportColumns(); track col.key; let ci = $index) {
+            @if (col.edit === null) {
+              <div
+                class="match-pill"
+                [class.match-pass]="pillTone(row, col.key) === 'pass'"
+                [class.match-partial]="pillTone(row, col.key) === 'partial'"
+                [class.match-fail]="pillTone(row, col.key) === 'fail'"
+                [style.grid-row]="ri + 2"
+                [style.grid-column]="ci + 1"
+              >
+                {{ pillText(row, col.key) }}
+              </div>
+            } @else {
+              <input
+                class="form-cell-input"
+                [class.align-left]="col.align === 'left'"
+                type="text"
+                [attr.name]="'client-' + row.sourceSheetRow + '-' + col.key"
+                [style.grid-row]="ri + 2"
+                [style.grid-column]="ci + 1"
+                [ngModel]="cellText(row, col.key)"
+                (ngModelChange)="onCellEdit(row, col.edit, $event)"
+                [attr.aria-label]="col.label"
+              />
+            }
+          }
+        }
+      </div>
+    </div>
+    <p class="row-count">{{ filteredRows().length }} row(s)</p>
+  }
+</div>

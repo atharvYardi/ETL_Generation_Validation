@@ -1,0 +1,692 @@
+Attribute VB_Name = "Resident"
+Option Explicit
+' ---------------------------
+' Pull_Mapped_Columns_To_ETL_Tenant (Fully dynamic, mapping-driven)
+' ---------------------------
+Sub Pull_Mapped_Columns_To_ETL_Tenant()
+    On Error GoTo ErrHandler
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Dim wbSrc As Workbook, wsSrc As Worksheet
+    Dim wbKey As Workbook, wsKey As Worksheet
+    Dim wsMap As Worksheet, wsETL As Worksheet
+    Dim srcRange As Range, tgtRange As Range
+    Dim filePath As String, propCode As String
+    Dim headerRow As Long
+    Dim mapDict As Object
+    Dim found As Range
+    Dim i As Long, r As Long
+    Dim tenantRows As Collection
+    Dim destCol As Long, srcCol As Long
+    Dim destRow As Long
+    Dim etlLastRow As Long
+    Set wsMap = ThisWorkbook.Sheets("Resident_Filter")
+    Set wsETL = ThisWorkbook.Sheets("ETL_ResTenants")
+    ' --- Validate inputs ---
+    filePath = Trim(wsMap.Range("C8").Value)
+    If filePath = "" Or Dir(filePath) = "" Then
+        MsgBox "Invalid or missing Rent Roll Report path (C8).", vbCritical
+        GoTo CleanExit
+    End If
+    propCode = Trim(wsMap.Range("E22").Value)
+    If propCode = "" Then
+        MsgBox "Missing Property Code (E22).", vbCritical
+        GoTo CleanExit
+    End If
+    ' --- Ensure ETL visible while populating ---
+    wsETL.Visible = xlSheetVisible
+    ' --- read mapping table S5:S28 -> T5:T28 into dictionary (source?target) ---
+    Set mapDict = CreateObject("Scripting.Dictionary")
+    Set srcRange = wsMap.Range("S5:S28")
+    Set tgtRange = wsMap.Range("T5:T28")
+    For i = 1 To srcRange.Rows.Count
+        Dim sName As String, tName As String
+        sName = Trim(srcRange.Cells(i, 1).Value)
+        tName = Trim(tgtRange.Cells(i, 1).Value)
+        If sName <> "" And tName <> "" Then
+            ' allow multiple targets for same source by storing comma-separated (rare)
+            If Not mapDict.Exists(sName) Then
+                mapDict.Add sName, tName
+            Else
+                mapDict(sName) = mapDict(sName) & "|" & tName
+            End If
+        End If
+    Next i
+    ' --- Open primary source file and get worksheet 1 ---
+    Set wbSrc = Workbooks.Open(filePath)
+    Set wsSrc = wbSrc.Sheets(1)
+    ' --- determine header row using mapping: find mapped source headers in file and choose most common row ---
+    headerRow = GetHeaderRowFromMappings(wsSrc, mapDict.keys)
+    If headerRow = 0 Then
+        MsgBox "Could not detect header row from mapping in the source file.", vbCritical
+        wbSrc.Close False
+        GoTo CleanExit
+    End If
+    ' --- Identify tenant/name column ---
+    Dim tenantSourceName As String
+    tenantSourceName = GetPreferredTenantSourceName(mapDict) ' e.g. "Person Name" or fallback
+    If tenantSourceName = "" Then
+        ' fallback to first key in mapping that exists in source
+        tenantSourceName = GetFirstMappedSourceFound(wsSrc, mapDict.keys, headerRow)
+    End If
+    If tenantSourceName = "" Then
+        MsgBox "Could not determine tenant/name source column from mapping.", vbCritical
+        wbSrc.Close False
+        GoTo CleanExit
+    End If
+    Dim tenantCol As Long
+    tenantCol = FindHeaderColumnSmartExact(wsSrc, tenantSourceName, headerRow - 10, headerRow + 10)
+    If tenantCol = 0 Then
+        MsgBox "Tenant column (" & tenantSourceName & ") not found in source.", vbCritical
+        wbSrc.Close False
+        GoTo CleanExit
+    End If
+' --- collect tenant rows (improved garbage filtering) ---
+Set tenantRows = New Collection
+Dim aptCol As Long
+aptCol = FindHeaderColumnSmartExact(wsSrc, "Apt Nbr", headerRow - 10, headerRow + 10)
+Dim lastRowSrc As Long
+lastRowSrc = wsSrc.Cells(wsSrc.Rows.Count, tenantCol).End(xlUp).Row
+For r = headerRow + 1 To lastRowSrc
+    Dim cv As String
+    cv = Trim(wsSrc.Cells(r, tenantCol).Value)
+    ' Skip blank cells
+    If cv = "" Then GoTo SkipTenant
+    ' Skip garbage/non-tenant header rows
+    If InStr(1, UCase(cv), "REPORT") > 0 Then GoTo SkipTenant
+    If InStr(1, UCase(cv), "VERSION") > 0 Then GoTo SkipTenant
+    If InStr(1, UCase(cv), "TOTAL") > 0 Then GoTo SkipTenant
+    If InStr(1, UCase(cv), "HOUSEHOLD") > 0 Then GoTo SkipTenant
+    If InStr(1, UCase(cv), "SUMMARY") > 0 Then GoTo SkipTenant
+    ' Require Apt Nbr (strict validation)
+    If aptCol > 0 Then
+        If Trim(wsSrc.Cells(r, aptCol).Value) = "" Then GoTo SkipTenant
+    End If
+    ' Skip Vacant rows
+    If InStr(1, UCase(cv), "VACANT") > 0 Then GoTo SkipTenant
+    ' If passed all filters ? valid tenant
+    tenantRows.Add r
+SkipTenant:
+Next r
+    ' --- clear existing ETL rows 3:down ---
+    Dim lastRowETL As Long
+    lastRowETL = wsETL.Cells(wsETL.Rows.Count, 1).End(xlUp).Row
+    If lastRowETL >= 3 Then wsETL.Rows("3:" & lastRowETL).ClearContents
+    If lastRowETL >= 3 Then wsETL.Rows("3:" & lastRowETL).Interior.ColorIndex = xlNone
+    ' --- find index of Property_Code in ETL header row 2 ---
+    Set found = wsETL.Rows(2).Find("Property_Code", LookIn:=xlValues, LookAt:=xlWhole)
+    If found Is Nothing Then
+        MsgBox "Property_Code column not found in ETL (row 2).", vbCritical
+        wbSrc.Close False
+        GoTo CleanExit
+    End If
+    Dim propColIdx As Long
+    propColIdx = found.Column
+    ' --- Primary mapping: loop all mapping entries and copy from source to ETL ---
+    destRow = 3
+    Dim key As Variant
+    For Each key In mapDict.keys
+        Dim targetNames As Variant
+        targetNames = Split(mapDict(key), "|")
+        ' find source column for this key
+        srcCol = FindHeaderColumnSmartExact(wsSrc, key, headerRow - 10, headerRow + 10)
+        If srcCol = 0 Then GoTo NextMapItem
+        ' for each mapped target (usually one)
+        Dim tn As Variant
+        For Each tn In targetNames
+            ' find dest column by target header in ETL row 2
+            Set found = wsETL.Rows(2).Find(What:=tn, LookIn:=xlValues, LookAt:=xlWhole)
+            If Not found Is Nothing Then
+                destCol = found.Column
+                ' write values for all tenantRows
+                destRow = 3
+                Dim rr As Variant
+                For Each rr In tenantRows
+                    ' Force text format to prevent date conversion (e.g., 4-47 becoming 4/1/1947)
+                    wsETL.Cells(destRow, destCol).NumberFormat = "@"
+                    If Trim(CStr(tn)) = "Ext_Ref_Tenant_Id" Then
+                        wsETL.Cells(destRow, destCol).Value = Common.AlphanumericOnly(CStr(wsSrc.Cells(rr, srcCol).Value))
+                    Else
+                        wsETL.Cells(destRow, destCol).Value = CStr(wsSrc.Cells(rr, srcCol).Value)
+                    End If
+                    wsETL.Cells(destRow, propColIdx).Value = propCode
+                    destRow = destRow + 1
+                Next rr
+            End If
+        Next tn
+NextMapItem:
+    Next key
+    wbSrc.Close False
+    ' --- SECOND FILE: Address matching using mapping (if provided path) ---
+    Call PopulateAddressFromSecondFile(wsMap, wsETL, mapDict)
+    Call PopulateFromThirdReport(wsMap, wsETL, mapDict)
+    Call FixLeaseDates(wsETL)
+    MsgBox "ResTenants ETL populated successfully.", vbInformation
+CleanExit:
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Exit Sub
+ErrHandler:
+    MsgBox "Error: " & Err.Description, vbCritical
+    On Error Resume Next
+    If Not wbSrc Is Nothing Then wbSrc.Close False
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+End Sub
+' ---------------------------
+' Populate address file dynamically (second source)
+' ---------------------------
+Sub PopulateAddressFromSecondFile(wsMap As Worksheet, wsETL As Worksheet, mapDict As Object)
+    On Error Resume Next
+    Dim filePath As String
+    Dim wbSrc As Workbook, wsSrc As Worksheet
+    Dim headerRow As Long
+    Dim srcUnitCol As Long, etlUnitCol As Long
+    Dim srcPropCol As Long
+    Dim found As Range
+    Dim k As Variant
+    Dim addrPairs As Variant
+    Dim srcLastRow As Long, srcRow As Long, etlRow As Long
+    Dim ai As Long
+    Dim sName As String, dName As String
+    Dim sCol As Long, dCol As Long
+    ' ---- Load file ----
+    filePath = Trim(wsMap.Range("C18").Value)
+    If filePath = "" Or Dir(filePath) = "" Then Exit Sub
+    Set wbSrc = Workbooks.Open(filePath)
+    Set wsSrc = wbSrc.Sheets(1)
+    ' ---- Get header row ----
+    headerRow = GetHeaderRowFromMappings(wsSrc, mapDict.keys)
+    If headerRow = 0 Then headerRow = 1
+    ' ---- Get Unit_Code column in source ----
+    srcUnitCol = FindHeaderColumnSmartExact(wsSrc, "Unit_Code", headerRow - 10, headerRow + 10)
+    If srcUnitCol = 0 Then
+        ' attempt from mapping
+        For Each k In mapDict.keys
+            If InStr(1, "|" & mapDict(k) & "|", "|Unit_Code|", vbTextCompare) > 0 Then
+                srcUnitCol = FindHeaderColumnSmartExact(wsSrc, k, headerRow - 10, headerRow + 10)
+                Exit For
+            End If
+        Next k
+    End If
+    ' ---- Get Unit_Code column in ETL ----
+    Set found = wsETL.Rows(2).Find("Unit_Code", LookIn:=xlValues, LookAt:=xlWhole)
+    If Not found Is Nothing Then etlUnitCol = found.Column
+    If srcUnitCol = 0 Or etlUnitCol = 0 Then
+        wbSrc.Close False
+        Exit Sub
+    End If
+    ' ---- Get property code from merged E22:F22 ----
+    Dim propCode As String
+    propCode = Trim(wsMap.Range("E22").MergeArea.Cells(1, 1).Value)
+    ' ---- Find Property_Code column in source ----
+    srcPropCol = FindHeaderColumnSmartExact(wsSrc, "Property_Code", headerRow - 10, headerRow + 10)
+    If srcPropCol = 0 Then srcPropCol = FindHeaderColumnSmartExact(wsSrc, "PropertyCode", headerRow - 10, headerRow + 10)
+    If srcPropCol = 0 Then srcPropCol = FindHeaderColumnSmartExact(wsSrc, "Property", headerRow - 10, headerRow + 10)
+    If srcPropCol = 0 Then
+        MsgBox "Property_Code column not found in the second report.", vbCritical
+        wbSrc.Close False
+        Exit Sub
+    End If
+    ' ---- Address field mapping ----
+    addrPairs = Array( _
+        Array("Address_1", "Address1"), _
+        Array("Address_2", "Address2"), _
+        Array("City", "City"), _
+        Array("State", "State"), _
+        Array("Zip_Code", "Zipcode") _
+    )
+    srcLastRow = wsSrc.Cells(wsSrc.Rows.Count, srcUnitCol).End(xlUp).Row
+    '========================================================
+    ' FINAL MATCHING LOOP : (Unit_Code AND Property_Code)
+    '========================================================
+    For etlRow = 3 To wsETL.Cells(wsETL.Rows.Count, etlUnitCol).End(xlUp).Row
+        Dim etlUnit As String
+        etlUnit = Trim(wsETL.Cells(etlRow, etlUnitCol).Value)
+        If etlUnit <> "" Then
+            For srcRow = headerRow + 1 To srcLastRow
+                ' --- Must match BOTH unit and property ---
+                If Trim(wsSrc.Cells(srcRow, srcUnitCol).Value) = etlUnit _
+                   And Trim(wsSrc.Cells(srcRow, srcPropCol).Value) = propCode Then
+                    ' ---- If match found copy address fields ----
+                    For ai = LBound(addrPairs) To UBound(addrPairs)
+                        sName = addrPairs(ai)(0)
+                        dName = addrPairs(ai)(1)
+                        sCol = FindHeaderColumnSmartExact(wsSrc, sName, headerRow - 10, headerRow + 10)
+                        Set found = wsETL.Rows(2).Find(dName, LookIn:=xlValues, LookAt:=xlWhole)
+                        If sCol > 0 And Not found Is Nothing Then
+                            dCol = found.Column
+                            ' Force text format to prevent date conversion
+                            wsETL.Cells(etlRow, dCol).NumberFormat = "@"
+                            wsETL.Cells(etlRow, dCol).Value = CStr(wsSrc.Cells(srcRow, sCol).Value)
+                        End If
+                    Next ai
+                    Exit For ' STOP searching because we found a match
+                End If
+            Next srcRow
+        End If
+    Next etlRow
+    wbSrc.Close False
+End Sub
+'===========================================================
+' THIRD REPORT: Pull Middle_Name + All Other Mapped Columns
+'===========================================================
+Sub PopulateFromThirdReport(wsMap As Worksheet, wsETL As Worksheet, mapDict As Object)
+    On Error GoTo CleanFail
+    Dim filePath As String
+    Dim wbSrc As Workbook, wsSrc As Worksheet
+    Dim headerRow As Long
+    Dim srcUnitHeader As String, srcTenantHeader As String
+    Dim srcUnitCol As Long, srcTenantCol As Long
+    Dim srcLastRow As Long, etlLastRow As Long
+    Dim etlKeyCol As Long, srcKey As String, etlKey As String
+    Dim etlRow As Long, r As Long
+    Dim relColIdx As Long
+    Dim relVal As String
+    ' --------------------------------------------------
+    ' Load path from merged cell C13:K13
+    ' --------------------------------------------------
+    filePath = Trim(wsMap.Range("C13").MergeArea.Cells(1, 1).Value)
+    If filePath = "" Or Dir(filePath) = "" Then Exit Sub
+    ' --------------------------------------------------
+    ' Read dynamic headers from merged N14:O14 and P14:Q14
+    ' --------------------------------------------------
+    srcUnitHeader = Trim(wsMap.Range("N14").MergeArea.Cells(1, 1).Value)
+    srcTenantHeader = Trim(wsMap.Range("P14").MergeArea.Cells(1, 1).Value)
+    If srcUnitHeader = "" Or srcTenantHeader = "" Then Exit Sub
+    ' --------------------------------------------------
+    ' Open source file
+    ' --------------------------------------------------
+    Set wbSrc = Workbooks.Open(filePath)
+    Set wsSrc = wbSrc.Sheets(1)
+    ' --------------------------------------------------
+    ' Determine header row
+    ' --------------------------------------------------
+    headerRow = GetHeaderRowFromMappings(wsSrc, mapDict.keys)
+    If headerRow = 0 Then headerRow = 1
+' Find Relationship/HOH column from mapping
+relColIdx = FindHeaderColumnSmartExact(wsSrc, "Relationship", headerRow - 10, headerRow + 10)
+If relColIdx = 0 Then relColIdx = FindHeaderColumnSmartExact(wsSrc, "Relation", headerRow - 10, headerRow + 10)
+If relColIdx = 0 Then relColIdx = FindHeaderColumnSmartExact(wsSrc, "Rel", headerRow - 10, headerRow + 10)
+    ' --------------------------------------------------
+    ' Find required columns
+    ' --------------------------------------------------
+    srcUnitCol = FindHeaderColumnSmartExact(wsSrc, srcUnitHeader, headerRow - 10, headerRow + 10)
+    srcTenantCol = FindHeaderColumnSmartExact(wsSrc, srcTenantHeader, headerRow - 10, headerRow + 10)
+    If srcUnitCol = 0 Or srcTenantCol = 0 Then GoTo CleanExit
+    srcLastRow = wsSrc.Cells(wsSrc.Rows.Count, srcUnitCol).End(xlUp).Row
+    ' --------------------------------------------------
+    ' Find ETL Ext_Ref_Tenant_Id column
+    ' --------------------------------------------------
+    Dim f As Range
+    Set f = wsETL.Rows(2).Find("Ext_Ref_Tenant_Id", LookIn:=xlValues, LookAt:=xlWhole)
+    If f Is Nothing Then GoTo CleanExit
+    etlKeyCol = f.Column
+    etlLastRow = wsETL.Cells(wsETL.Rows.Count, etlKeyCol).End(xlUp).Row
+    ' =========================================================
+    ' LOOP THROUGH SOURCE ROWS & FIND MATCHING KEYS IN ETL
+    ' =========================================================
+    For r = headerRow + 1 To srcLastRow
+        Dim su As String, st As String
+        su = Trim(wsSrc.Cells(r, srcUnitCol).Value)
+        st = Trim(wsSrc.Cells(r, srcTenantCol).Value)
+        If su <> "" And st <> "" Then
+Dim cleanName As String
+cleanName = ParseTenantName(st)
+' Remove spaces before building key
+'cleanName = Replace(cleanName, " ", "")
+' Match key: alphanumeric only (same format as Ext_Ref_Tenant_Id in ETL)
+srcKey = UCase(Common.AlphanumericOnly(Trim(su) & Trim(cleanName)))
+            ' -------------------------------------------
+            ' find matching key in ETL
+            ' -------------------------------------------
+            For etlRow = 3 To etlLastRow
+                etlKey = UCase(Common.AlphanumericOnly(CStr(wsETL.Cells(etlRow, etlKeyCol).Value)))
+                If etlKey = srcKey Then
+                ' -----------------------------------------------------
+' HOH VALIDATION (MUST PASS)
+' -----------------------------------------------------
+If relColIdx > 0 Then
+    relVal = UCase(Trim(wsSrc.Cells(r, relColIdx).Value))
+    If relVal <> "HEAD OF HOUSEHOLD" And _
+       relVal <> "HEAD" And _
+       relVal <> "HOH" Then
+        GoTo SkipMatchedSourceRow   ' skip this match
+    End If
+End If
+                    ' -----------------------------------------------------
+                    ' copy all mapping values for this matched row
+                    ' -----------------------------------------------------
+                    Dim mk As Variant, tNames As Variant, tn As Variant
+                    Dim sCol As Long, dCol As Long
+                    Dim foundDest As Range
+                    Dim mapKey As Variant
+                    For Each mapKey In mapDict.keys
+                        tNames = Split(mapDict(mapKey), "|")
+                        sCol = FindHeaderColumnSmartExact(wsSrc, mapKey, headerRow - 10, headerRow + 10)
+                        If sCol = 0 Then GoTo NextMap
+                        For Each tn In tNames
+                            Set foundDest = wsETL.Rows(2).Find(tn, LookIn:=xlValues, LookAt:=xlWhole)
+                            If Not foundDest Is Nothing Then
+                                dCol = foundDest.Column
+                                'wsETL.Cells(etlRow, dCol).Value = wsSrc.Cells(r, sCol).Value
+ ' -----------------------------------------------------
+' SPECIAL FIELD HANDLING (Middle_Name + Phone Numbers)
+' -----------------------------------------------------
+Dim rawVal As String, midName As String, phoneRaw As String, phoneClean As String
+Dim np As Variant, fName As String, mName As String
+If tn = "Middle_Name" Then
+    rawVal = Trim(wsSrc.Cells(r, sCol).Value)
+    ' Expect format: Last, First Middle(optional)
+    If InStr(rawVal, ",") > 0 Then
+        np = Split(rawVal, ",")
+        If UBound(np) >= 1 Then
+            fName = Trim(np(1))
+            Dim parts As Variant
+            parts = Split(fName, " ")
+            If UBound(parts) = 1 Then
+                mName = parts(1)
+                ' Old logic:
+                ' If middle = 1 char ? RETURN that initial
+                ' If middle > 1 char ? EMPTY
+                If Len(mName) = 1 Then
+                    wsETL.Cells(etlRow, dCol).Value = mName
+                Else
+                    wsETL.Cells(etlRow, dCol).Value = ""
+                End If
+            Else
+                wsETL.Cells(etlRow, dCol).Value = ""
+            End If
+        Else
+            wsETL.Cells(etlRow, dCol).Value = ""
+        End If
+    Else
+        wsETL.Cells(etlRow, dCol).Value = ""
+    End If
+' -----------------------------------------------------
+' PHONE NUMBER LOGIC (MATCHING OLD LOGIC EXACTLY)
+' -----------------------------------------------------
+ElseIf Left(tn, 12) = "Phone_Number" Then
+    phoneRaw = Trim(wsSrc.Cells(r, sCol).Value)
+    ' Clean out prefixes
+    phoneClean = Replace(phoneRaw, "W:", "", , , vbTextCompare)
+    phoneClean = Replace(phoneClean, "C:", "", , , vbTextCompare)
+    phoneClean = Replace(phoneClean, "F:", "", , , vbTextCompare)
+    phoneClean = Replace(phoneClean, "Fax:", "", , , vbTextCompare)
+    phoneClean = Trim(phoneClean)
+    ' MATCH OLD LOGIC EXACTLY
+    Select Case True
+        Case InStr(1, phoneRaw, "W:", vbTextCompare) > 0
+            If tn = "Phone_Number_1" Then wsETL.Cells(etlRow, dCol).Value = phoneClean
+        Case InStr(1, phoneRaw, "C:", vbTextCompare) > 0
+            If tn = "Phone_Number_4" Then wsETL.Cells(etlRow, dCol).Value = phoneClean
+        Case InStr(1, phoneRaw, "F:", vbTextCompare) > 0 Or InStr(1, phoneRaw, "Fax:", vbTextCompare) > 0
+            If tn = "Phone_Number_3" Then wsETL.Cells(etlRow, dCol).Value = phoneClean
+        Case Else
+            If tn = "Phone_Number_2" Then wsETL.Cells(etlRow, dCol).Value = phoneClean
+    End Select
+' -----------------------------------------------------
+' Ext_Ref_Tenant_Id: letters and numbers only (no spaces, dashes, special chars)
+' -----------------------------------------------------
+ElseIf tn = "Ext_Ref_Tenant_Id" Then
+    wsETL.Cells(etlRow, dCol).NumberFormat = "@"
+    wsETL.Cells(etlRow, dCol).Value = Common.AlphanumericOnly(CStr(wsSrc.Cells(r, sCol).Value))
+' -----------------------------------------------------
+' EVERYTHING ELSE (DEFAULT BEHAVIOR)
+' -----------------------------------------------------
+Else
+    ' Force text format to prevent date conversion
+    wsETL.Cells(etlRow, dCol).NumberFormat = "@"
+    wsETL.Cells(etlRow, dCol).Value = CStr(wsSrc.Cells(r, sCol).Value)
+End If
+                            End If
+                        Next tn
+NextMap:
+                    Next mapKey
+                    Exit For
+                End If
+            Next etlRow
+SkipMatchedSourceRow:
+        End If
+    Next r
+CleanExit:
+    On Error Resume Next
+    wbSrc.Close False
+    Exit Sub
+CleanFail:
+    On Error Resume Next
+    wbSrc.Close False
+End Sub
+' ===========================================================
+' POST-PROCESS:
+' 1) If Lease_From_Date is blank ? use Move_In_Date
+' 2) If Lease_To_Date is blank ? Lease_From_Date + 1 year
+' ===========================================================
+Sub FixLeaseDates(wsETL As Worksheet)
+    Dim colFrom As Long, colTo As Long, colMoveIn As Long
+    Dim lastRow As Long, r As Long
+    Dim fromDate As Date, moveInDate As Date
+    ' Locate columns in header row 2
+    colFrom = FindHeaderColumnSmartExact(wsETL, "Lease_From_Date", 2, 2)
+    colTo = FindHeaderColumnSmartExact(wsETL, "Lease_To_Date", 2, 2)
+    colMoveIn = FindHeaderColumnSmartExact(wsETL, "Move_In_Date", 2, 2)
+    ' Mandatory columns check
+    If colFrom = 0 Or colTo = 0 Then Exit Sub
+    lastRow = wsETL.Cells(wsETL.Rows.Count, colFrom).End(xlUp).Row
+    If lastRow < 3 Then Exit Sub
+    For r = 3 To lastRow
+        ' ---------------------------------------------------
+        ' STEP 1: Populate Lease_From_Date from Move_In_Date
+        ' ---------------------------------------------------
+        If Trim(wsETL.Cells(r, colFrom).Value) = "" Then
+            If colMoveIn > 0 And IsDate(wsETL.Cells(r, colMoveIn).Value) Then
+                moveInDate = CDate(wsETL.Cells(r, colMoveIn).Value)
+                wsETL.Cells(r, colFrom).NumberFormat = "mm/dd/yyyy"
+                wsETL.Cells(r, colFrom).Value = moveInDate
+            End If
+        End If
+        ' ---------------------------------------------------
+        ' STEP 2: Populate Lease_To_Date = Lease_From_Date + 1 year
+        ' ---------------------------------------------------
+        If Trim(wsETL.Cells(r, colTo).Value) = "" Then
+            If IsDate(wsETL.Cells(r, colFrom).Value) Then
+                fromDate = CDate(wsETL.Cells(r, colFrom).Value)
+                wsETL.Cells(r, colTo).NumberFormat = "mm/dd/yyyy"
+                wsETL.Cells(r, colTo).Value = DateAdd("yyyy", 1, fromDate)
+            End If
+        End If
+    Next r
+End Sub
+Function ParseTenantName(ByVal rawName As String) As String
+    Dim parts As Variant, firstLast As Variant, lastName As String
+    Dim firstName As String, middle As String
+    rawName = Trim(rawName)
+    If rawName = "" Then
+        ParseTenantName = ""
+        Exit Function
+    End If
+    ' Split Last, First Middle
+    parts = Split(rawName, ",")
+    If UBound(parts) < 1 Then
+        ParseTenantName = Replace(rawName, " ", "")
+        Exit Function
+    End If
+    lastName = Trim(parts(0))
+    firstLast = Split(Trim(parts(1)), " ")
+    firstName = firstLast(0)
+    If UBound(firstLast) >= 1 Then
+        middle = firstLast(1)
+        ' If the middle is only ONE character ? REMOVE it
+        If Len(middle) = 1 Then
+            middle = ""
+        End If
+    Else
+        middle = ""
+    End If
+    If middle <> "" Then
+        ParseTenantName = lastName & firstName & " " & middle
+    Else
+        ParseTenantName = lastName & firstName
+    End If
+End Function
+' ---------------------------
+' HELPER: Determine header row using mapped source names
+' returns the most common row where mapped headers are found
+' ---------------------------
+Function GetHeaderRowFromMappings(ws As Worksheet, keys As Variant) As Long
+    Dim found As Range
+    Dim rowsCount As Object
+    Set rowsCount = CreateObject("Scripting.Dictionary")
+    Dim k As Variant
+    For Each k In keys
+        If Trim(k) <> "" Then
+            Set found = ws.Cells.Find(What:=Trim(k), LookIn:=xlValues, LookAt:=xlPart)
+            If Not found Is Nothing Then
+                Dim r As Long: r = found.Row
+                If rowsCount.Exists(r) Then
+                    rowsCount(r) = rowsCount(r) + 1
+                Else
+                    rowsCount.Add r, 1
+                End If
+            End If
+        End If
+    Next k
+    If rowsCount.Count = 0 Then
+        GetHeaderRowFromMappings = 0
+        Exit Function
+    End If
+    ' find the row with max occurrences (mode)
+    Dim maxCount As Long, bestRow As Long
+    maxCount = 0
+    Dim rr As Variant
+    For Each rr In rowsCount.keys
+        If rowsCount(rr) > maxCount Then
+            maxCount = rowsCount(rr)
+            bestRow = rr
+        End If
+    Next rr
+    GetHeaderRowFromMappings = bestRow
+End Function
+' ---------------------------
+' HELPER: pick preferred tenant source from mapping dictionary
+' Prefer sources that map to First_Name/Last_Name/Ext_Ref_Tenant_Id or contain 'person' text
+' ---------------------------
+Function GetPreferredTenantSourceName(mapDict As Object) As String
+    Dim k As Variant
+    For Each k In mapDict.keys
+        Dim t As String
+        t = "|" & mapDict(k) & "|"
+        If InStr(1, t, "|First_Name|", vbTextCompare) > 0 Or InStr(1, t, "|Last_Name|", vbTextCompare) > 0 Or _
+           InStr(1, LCase(k), "person") > 0 Or InStr(1, LCase(k), "tenant") > 0 Then
+            GetPreferredTenantSourceName = k
+            Exit Function
+        End If
+    Next k
+    GetPreferredTenantSourceName = ""
+End Function
+' ---------------------------
+' HELPER: find the first mapped source header that exists in the sheet
+' ---------------------------
+Function GetFirstMappedSourceFound(ws As Worksheet, keys As Variant, headerRowGuess As Long) As String
+    Dim k As Variant
+    For Each k In keys
+        If Trim(k) <> "" Then
+            If FindHeaderColumnSmartExact(ws, k, IIf(headerRowGuess > 0, headerRowGuess - 10, 1), IIf(headerRowGuess > 0, headerRowGuess + 10, 20)) > 0 Then
+                GetFirstMappedSourceFound = k
+                Exit Function
+            End If
+        End If
+    Next k
+    GetFirstMappedSourceFound = ""
+End Function
+' ---------------------------
+' HELPER: exact header finder (handles merged/multiline by text)
+' ---------------------------
+Function FindHeaderColumnSmartExact(ws As Worksheet, ByVal headerName As String, Optional headerRowStart As Long = 1, Optional headerRowEnd As Long = 20) As Long
+    Dim r As Long, c As Long, lastCol As Long
+    Dim textVal As String, nextVal As String, combinedVal As String
+    Dim headerNorm As String, cellNorm As String
+    headerNorm = UCase(Replace(Replace(headerName, " ", ""), "/", ""))
+    If headerRowStart < 1 Then headerRowStart = 1
+    If headerRowEnd < headerRowStart Then headerRowEnd = headerRowStart + 10
+    For r = headerRowStart To headerRowEnd
+        lastCol = ws.Cells(r, ws.Columns.Count).End(xlToLeft).Column
+        For c = 1 To lastCol
+            If ws.Cells(r, c).MergeCells Then
+                textVal = ws.Cells(r, c).MergeArea.Cells(1, 1).Text
+            Else
+                textVal = ws.Cells(r, c).Text
+            End If
+            nextVal = ""
+            If r + 1 <= ws.Rows.Count Then nextVal = ws.Cells(r + 1, c).Text
+            textVal = CleanText(textVal)
+            nextVal = CleanText(nextVal)
+            combinedVal = UCase(Replace(Replace(textVal & nextVal, " ", ""), "/", ""))
+            cellNorm = UCase(Replace(Replace(textVal, " ", ""), "/", ""))
+            If cellNorm = headerNorm Or combinedVal = headerNorm Then
+                FindHeaderColumnSmartExact = c
+                Exit Function
+            End If
+        Next c
+    Next r
+    FindHeaderColumnSmartExact = 0
+End Function
+' ---------------------------
+' HELPER: clean text
+' ---------------------------
+Function CleanText(txt As Variant) As String
+    If IsError(txt) Or IsNull(txt) Then
+        CleanText = ""
+    Else
+        CleanText = Trim(Replace(Replace(Replace(CStr(txt), vbCr, ""), vbLf, ""), Chr(160), ""))
+    End If
+End Function
+' ---------------------------
+' Excel Export / Clear ETL Subs (kept compatible)
+' ---------------------------
+Sub Generate_ETL_ResTenants_CSV_Direct()
+    On Error GoTo ErrHandler
+    Dim wbThis As Workbook, wsMain As Worksheet, wsComm As Worksheet
+    Dim folderPath As String, parentPath As String, xlsxFullPath As String
+    Dim propertyCode As String, lastRow As Long
+    Dim lastCell As Range, wasHidden As Boolean
+    Set wbThis = ThisWorkbook
+    Set wsMain = wbThis.Sheets("Resident_Filter")
+    Set wsComm = wbThis.Sheets("ETL_ResTenants")
+    propertyCode = Trim(wsMain.Range("E22").Value)
+    folderPath = Trim(wsMain.Range("C8").MergeArea.Cells(1, 1).Value)
+    If folderPath = "" Then MsgBox "Please provide folder path in C8", vbExclamation: Exit Sub
+    If Right(folderPath, 1) <> "\" Then folderPath = folderPath & "\"
+    If InStrRev(folderPath, "\") > 1 Then
+        parentPath = Left(folderPath, InStrRev(Left(folderPath, Len(folderPath) - 1), "\"))
+    Else
+        MsgBox "Unable to determine parent folder", vbCritical: Exit Sub
+    End If
+    wasHidden = (wsComm.Visible <> xlSheetVisible)
+    wsComm.Visible = xlSheetVisible
+    Set lastCell = wsComm.Cells.Find("*", SearchOrder:=xlByRows, SearchDirection:=xlPrevious)
+    If lastCell Is Nothing Or lastCell.Row < 3 Then MsgBox "No data to export", vbExclamation: GoTo RestoreVis
+    lastRow = lastCell.Row
+    Dim wbTemp As Workbook, wsTemp As Worksheet
+    Set wbTemp = Workbooks.Add
+    Set wsTemp = wbTemp.Sheets(1)
+    wsComm.Rows("1:2").Copy wsTemp.Rows(1)
+    wsComm.Rows("3:" & lastRow).Copy wsTemp.Rows(3)
+    xlsxFullPath = parentPath & "ETL_ResTenants_" & propertyCode & ".xlsx"
+    If Dir(xlsxFullPath) <> "" Then Kill xlsxFullPath
+    wbTemp.SaveAs fileName:=xlsxFullPath, FileFormat:=xlOpenXMLWorkbook, CreateBackup:=False
+    wbTemp.Close SaveChanges:=False
+    MsgBox "Excel file generated: " & xlsxFullPath, vbInformation
+RestoreVis:
+    If wasHidden Then wsComm.Visible = xlSheetVeryHidden
+    Exit Sub
+ErrHandler:
+    MsgBox "Error: " & Err.Description, vbCritical
+    Resume RestoreVis
+End Sub
+Sub Clear_ETL_ResTenants()
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets("ETL_ResTenants")
+    ws.Rows("3:" & ws.Rows.Count).ClearContents
+    ws.Visible = xlSheetHidden
+End Sub

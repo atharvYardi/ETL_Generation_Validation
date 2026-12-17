@@ -1,0 +1,242 @@
+[
+  {
+    "module": "Sheet17.cls",
+    "stream": "VBA/Sheet17",
+    "lines": 8
+  },
+  {
+    "module": "ThisWorkbook.cls",
+    "stream": "VBA/ThisWorkbook",
+    "lines": 43
+  },
+  {
+    "module": "Sheet29.cls",
+    "stream": "VBA/Sheet29",
+    "lines": 8
+  },
+  {
+    "module": "Sheet2.cls",
+    "stream": "VBA/Sheet2",
+    "lines": 198
+  },
+  {
+    "module": "Sheet4.cls",
+    "stream": "VBA/Sheet4",
+    "lines": 119
+  },
+  {
+    "module": "Sheet33.cls",
+    "stream": "VBA/Sheet33",
+    "lines": 8
+  },
+  {
+    "module": "Sheet5.cls",
+    "stream": "VBA/Sheet5",
+    "lines": 84
+  },
+  {
+    "module": "Sheet13.cls",
+    "stream": "VBA/Sheet13",
+    "lines": 8
+  },
+  {
+    "module": "Sheet8.cls",
+    "stream": "VBA/Sheet8",
+    "lines": 72
+  },
+  {
+    "module": "Sheet9.cls",
+    "stream": "VBA/Sheet9",
+    "lines": 89
+  },
+  {
+    "module": "Sheet20.cls",
+    "stream": "VBA/Sheet20",
+    "lines": 193
+  },
+  {
+    "module": "Sheet10.cls",
+    "stream": "VBA/Sheet10",
+    "lines": 118
+  },
+  {
+    "module": "Sheet22.cls",
+    "stream": "VBA/Sheet22",
+    "lines": 8
+  },
+  {
+    "module": "Sheet12.cls",
+    "stream": "VBA/Sheet12",
+    "lines": 93
+  },
+  {
+    "module": "Sheet32.cls",
+    "stream": "VBA/Sheet32",
+    "lines": 8
+  },
+  {
+    "module": "Sheet19.cls",
+    "stream": "VBA/Sheet19",
+    "lines": 95
+  },
+  {
+    "module": "Sheet15.cls",
+    "stream": "VBA/Sheet15",
+    "lines": 620
+  },
+  {
+    "module": "Sheet16.cls",
+    "stream": "VBA/Sheet16",
+    "lines": 90
+  },
+  {
+    "module": "Sheet23.cls",
+    "stream": "VBA/Sheet23",
+    "lines": 8
+  },
+  {
+    "module": "Sheet36.cls",
+    "stream": "VBA/Sheet36",
+    "lines": 9
+  },
+  {
+    "module": "Sheet14.cls",
+    "stream": "VBA/Sheet14",
+    "lines": 8
+  },
+  {
+    "module": "Sheet24.cls",
+    "stream": "VBA/Sheet24",
+    "lines": 8
+  },
+  {
+    "module": "Sheet1.cls",
+    "stream": "VBA/Sheet1",
+    "lines": 8
+  },
+  {
+    "module": "Sheet11.cls",
+    "stream": "VBA/Sheet11",
+    "lines": 8
+  },
+  {
+    "module": "UnitType.bas",
+    "stream": "VBA/UnitType",
+    "lines": 483
+  },
+  {
+    "module": "Sheet31.cls",
+    "stream": "VBA/Sheet31",
+    "lines": 8
+  },
+  {
+    "module": "Sheet26.cls",
+    "stream": "VBA/Sheet26",
+    "lines": 129
+  },
+  {
+    "module": "Sheet27.cls",
+    "stream": "VBA/Sheet27",
+    "lines": 8
+  },
+  {
+    "module": "Sheet3.cls",
+    "stream": "VBA/Sheet3",
+    "lines": 105
+  },
+  {
+    "module": "Sheet30.cls",
+    "stream": "VBA/Sheet30",
+    "lines": 8
+  },
+  {
+    "module": "Sheet6.cls",
+    "stream": "VBA/Sheet6",
+    "lines": 8
+  },
+  {
+    "module": "Sheet7.cls",
+    "stream": "VBA/Sheet7",
+    "lines": 8
+  },
+  {
+    "module": "Sheet21.cls",
+    "stream": "VBA/Sheet21",
+    "lines": 8
+  },
+  {
+    "module": "AffUnit50059.bas",
+    "stream": "VBA/AffUnit50059",
+    "lines": 679
+  },
+  {
+    "module": "Building.bas",
+    "stream": "VBA/Building",
+    "lines": 410
+  },
+  {
+    "module": "Resident.bas",
+    "stream": "VBA/Resident",
+    "lines": 932
+  },
+  {
+    "module": "Common.bas",
+    "stream": "VBA/Common",
+    "lines": 377
+  },
+  {
+    "module": "LeaseCharges.bas",
+    "stream": "VBA/LeaseCharges",
+    "lines": 465
+  },
+  {
+    "module": "Main_Filter.bas",
+    "stream": "VBA/Main_Filter",
+    "lines": 126
+  },
+  {
+    "module": "modErrorLog.bas",
+    "stream": "VBA/modErrorLog",
+    "lines": 123
+  },
+  {
+    "module": "Property.bas",
+    "stream": "VBA/Property",
+    "lines": 500
+  },
+  {
+    "module": "UnitTypeCharges.bas",
+    "stream": "VBA/UnitTypeCharges",
+    "lines": 451
+  },
+  {
+    "module": "Resident50059.bas",
+    "stream": "VBA/Resident50059",
+    "lines": 589
+  },
+  {
+    "module": "Roommate.bas",
+    "stream": "VBA/Roommate",
+    "lines": 862
+  },
+  {
+    "module": "SecurityDeposit.bas",
+    "stream": "VBA/SecurityDeposit",
+    "lines": 918
+  },
+  {
+    "module": "Sources_Reasons.bas",
+    "stream": "VBA/Sources_Reasons",
+    "lines": 403
+  },
+  {
+    "module": "Unit.bas",
+    "stream": "VBA/Unit",
+    "lines": 838
+  },
+  {
+    "module": "ChgPrepay.bas",
+    "stream": "VBA/ChgPrepay",
+    "lines": 586
+  }
+]

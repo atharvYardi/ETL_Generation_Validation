@@ -1,0 +1,118 @@
+Attribute VB_Name = "Sheet10"
+Attribute VB_Base = "0{00020820-0000-0000-C000-000000000046}"
+Attribute VB_GlobalNameSpace = False
+Attribute VB_Creatable = False
+Attribute VB_PredeclaredId = True
+Attribute VB_Exposed = True
+Attribute VB_TemplateDerived = False
+Attribute VB_Customizable = True
+Private Sub Worksheet_Change(ByVal Target As Range)
+    Dim key As String
+    Dim checkRange As Range
+    Dim dupCount As Long
+    Dim c As Range
+    Dim colName As String
+ 
+    '----------------------------------------
+    ' Prevent recursion
+    '----------------------------------------
+    On Error GoTo ExitHandler
+    Application.EnableEvents = False
+ 
+    '----------------------------------------
+    ' FIXED COLUMN POSITIONS (D:H)
+    '----------------------------------------
+    Dim colDescription As Long: colDescription = 4   'Column D
+    Dim colBeds As Long:        colBeds = 5          'Column E
+    Dim colBaths As Long:       colBaths = 6         'Column F
+    Dim colSQFT As Long:        colSQFT = 7          'Column G
+    Dim colRent As Long:        colRent = 8          'Column H
+ 
+    '----------------------------------------
+    ' DUPLICATE CHECK FOR COLUMN A
+    '----------------------------------------
+    If Target.Column = 1 And Target.Row >= 3 Then
+        key = Trim(CStr(Target.Value))
+        If key <> "" Then
+            Set checkRange = Me.Range("A3:A" & Me.Cells(Me.Rows.Count, "A").End(xlUp).Row)
+            dupCount = WorksheetFunction.CountIf(checkRange, key)
+            ' Clear old highlights
+            checkRange.Interior.ColorIndex = xlNone
+            If dupCount > 1 Then
+                For Each c In checkRange
+                    If Trim(CStr(c.Value)) = key Then
+                        c.Interior.Color = vbYellow
+                    End If
+                Next c
+                LogError Me.name, "UnitType_Code", Target.Row, "Duplicate UnitType_Code: " & key
+            Else
+                ClearSpecificError Me.name, "UnitType_Code", Target.Row
+            End If
+        End If
+    End If
+ 
+    '==============================================
+    ' VALIDATION FOR OTHER FIELDS
+    '==============================================
+    If Target.Row >= 3 Then
+        Select Case Target.Column
+            Case colDescription
+                colName = "Description"
+            Case colBeds
+                colName = "Beds"
+                GoTo CheckIntegerField
+            Case colBaths
+                colName = "Baths"
+                GoTo CheckIntegerField
+            Case colSQFT
+                colName = "SQFT"
+            Case colRent
+                colName = "Rent"
+            Case Else
+                GoTo ExitHandler
+        End Select
+        '====================================
+        ' STANDARD EMPTY FIELD VALIDATION
+        '====================================
+        If Trim(CStr(Target.Value)) = "" Then
+            Target.Interior.Color = vbYellow
+            LogError Me.name, colName, Target.Row, colName & " is missing."
+        Else
+            Target.Interior.ColorIndex = xlNone
+            ClearSpecificError Me.name, colName, Target.Row
+        End If
+        GoTo ExitHandler
+'=========================================================
+' SPECIAL VALIDATION FOR BEDS & BATHS (MUST BE INTEGER)
+'=========================================================
+CheckIntegerField:
+ 
+        ' Always clear previous errors first
+        ClearSpecificError Me.name, colName, Target.Row
+        ' Blank ? highlight + log
+        If Trim(CStr(Target.Value)) = "" Then
+            Target.Interior.Color = vbYellow
+            LogError Me.name, colName, Target.Row, colName & " is missing."
+            GoTo ExitHandler
+        End If
+        ' Not numeric ? highlight + log
+        If Not IsNumeric(Target.Value) Then
+            Target.Interior.Color = vbYellow
+            LogError Me.name, colName, Target.Row, colName & " must be an integer."
+            GoTo ExitHandler
+        End If
+        ' Check if integer (no decimals)
+        If Target.Value <> Int(Target.Value) Then
+            Target.Interior.Color = vbYellow
+            LogError Me.name, colName, Target.Row, colName & " must be an integer."
+        Else
+            Target.Interior.ColorIndex = xlNone
+            ClearSpecificError Me.name, colName, Target.Row
+        End If
+    End If
+ 
+ExitHandler:
+    Application.EnableEvents = True
+End Sub
+
+

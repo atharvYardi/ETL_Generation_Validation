@@ -1,0 +1,483 @@
+Attribute VB_Name = "UnitType"
+Sub Populate_ETL_ResUnitTypes()
+    Dim complianceWBPath As String
+    Dim propertyCode As String
+    Dim wbSource As Workbook
+    Dim wsSource As Worksheet
+    Dim wsETL As Worksheet
+    Dim lastRow As Long, lastCol As Long
+    Dim headerRow As Long: headerRow = 1
+    Dim col As Long
+    Dim headerValue As String
+    Dim wbThis As Workbook
+    Dim wsMain As Worksheet
+    
+    Set wbThis = ThisWorkbook
+    Set wsMain = wbThis.Sheets("Main_Filter")
+    
+    Dim colUnitType As Long, colDescription As Long, colBeds As Long
+    Dim colBaths As Long, colSQFT As Long, colRent As Long
+    
+    Dim dataRange As Range
+    Dim dataArr As Variant
+    Dim i As Long, r As Long
+    
+    Dim dict As Object
+    Set dict = CreateObject("Scripting.Dictionary")
+    
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    
+    '========================================================
+    ' Validate required folder paths (C8:K8 and C13:K13)
+    '========================================================
+    Dim propmatrixpath As String
+    Dim folderPath As String
+    Dim fileName As String
+    
+    propmatrixpath = Trim(wsMain.Range("C8").Value)
+    folderPath = Trim(wsMain.Range("C13").Value)
+    
+    '--- Validate Property Matrix folder path (C8:K8) ---
+    If propmatrixpath = "" Then
+        MsgBox "Invalid or missing Property Matrix folder path.", vbExclamation, "Missing Report Path"
+        GoTo CleanExit
+    End If
+    
+    If Right(propmatrixpath, 1) <> "\" Then propmatrixpath = propmatrixpath & "\"
+    If Dir(propmatrixpath, vbDirectory) = "" Then
+        MsgBox "Invalid or missing Property Matrix folder path.", vbExclamation, "Missing Report Path"
+        GoTo CleanExit
+    End If
+    
+    '--- Validate Compliance Workbook folder path (C13:K13) ---
+    If folderPath = "" Then
+        MsgBox "Invalid or missing Compliance Workbook folder path.", vbExclamation, "Missing Folder Path"
+        GoTo CleanExit
+    End If
+    
+    If Right(folderPath, 1) <> "\" Then folderPath = folderPath & "\"
+    If Dir(folderPath, vbDirectory) = "" Then
+        MsgBox "Invalid or missing Compliance Workbook folder path.", vbExclamation, "Missing Folder Path"
+        GoTo CleanExit
+    End If
+    
+    '========================================================
+    ' Begin ETL process
+    '========================================================
+    Call Clear_Error_Tracking("ETL_ResUnitTypes")     '<<< PLACE IT HERE
+    
+    Set wsETL = wbThis.Sheets("ETL_ResUnitTypes")
+    wsETL.Visible = xlSheetVisible
+    Dim rng As Range
+Set rng = wsETL.Rows("3:" & wsETL.Rows.Count)
+
+' Clear only values
+rng.ClearContents
+
+' Remove fill/highlight
+rng.Interior.ColorIndex = xlNone
+
+' Remove conditional formatting
+rng.FormatConditions.Delete
+
+    r = 3
+    
+    fileName = Dir(folderPath & "*.xls*")
+    If fileName = "" Then
+        MsgBox "No Excel files found in the selected folder:" & vbCrLf & folderPath, vbInformation, "No Files Found"
+        GoTo CleanExit
+    End If
+    
+    Do While fileName <> ""
+        ' Reset dictionary for this file
+        Set dict = CreateObject("Scripting.Dictionary")
+        Set wbSource = Workbooks.Open(folderPath & fileName, ReadOnly:=True)
+        
+        ' Reset column mappings
+        colUnitType = 0: colDescription = 0: colBeds = 0: colBaths = 0: colSQFT = 0: colRent = 0
+        
+        ' --- Get Property Code ---
+        Dim wsPropertyControl As Worksheet
+        On Error Resume Next
+        Set wsPropertyControl = wbSource.Sheets("Property Control")
+        On Error GoTo ErrHandler
+        
+        If wsPropertyControl Is Nothing Then
+            MsgBox "'Property Control' sheet not found in workbook: " & fileName, vbExclamation, "Missing Sheet"
+            GoTo CleanUp
+        End If
+        
+        propertyCode = Trim(wsPropertyControl.Range("B3").Value)
+        If propertyCode = "" Then
+            MsgBox "Property Code is missing in 'Property Control' sheet of workbook: " & fileName, vbExclamation, "Missing Property Code"
+            GoTo CleanUp
+        End If
+        
+        Dim propertyName As String
+        propertyName = GetPropertyNameFromMatrix(propmatrixpath, propertyCode)
+        'Debug.Print "Property Code: " & propertyCode & " | Property Name: " & propertyName
+                
+        Set wsSource = wbSource.Sheets("AMI & Unit Type Mapping")
+        
+        ' --- Find last row & col ---
+        lastRow = wsSource.Cells(wsSource.Rows.Count, 1).End(xlUp).Row
+        lastCol = wsSource.Cells(headerRow, wsSource.Columns.Count).End(xlToLeft).Column
+        
+        ' --- Identify columns ---
+        For col = 1 To lastCol
+            headerValue = wsSource.Cells(headerRow, col).Value
+            headerValue = Replace(headerValue, Chr(10), " ")
+            headerValue = Replace(headerValue, Chr(13), "")
+            headerValue = LCase(Trim(headerValue))
+            
+            If InStr(headerValue, "voyager unit type") > 0 And colUnitType = 0 Then colUnitType = col
+            If InStr(headerValue, "description") > 0 And colDescription = 0 Then colDescription = col
+            If InStr(headerValue, "bedroom size") > 0 And colBeds = 0 Then colBeds = col
+            If InStr(headerValue, "bathroom size") > 0 And colBaths = 0 Then colBaths = col
+            If InStr(headerValue, "square footage") > 0 And colSQFT = 0 Then colSQFT = col
+            If InStr(headerValue, "market unit rent") > 0 And colRent = 0 Then colRent = col
+        Next col
+        
+        ' --- Validate required columns ---
+        If colUnitType = 0 Or colDescription = 0 Or colBeds = 0 Or colBaths = 0 Or colSQFT = 0 Or colRent = 0 Then
+            MsgBox "One or more required columns not found in 'AMI & Unit Type Mapping' in workbook: " & fileName, vbExclamation, "Missing Columns"
+            GoTo CleanUp
+        End If
+        
+        ' --- Validate data presence ---
+        If lastRow < 2 Then
+            MsgBox "No data found in 'AMI & Unit Type Mapping' of workbook: " & fileName, vbExclamation, "No Data"
+            GoTo CleanUp
+        End If
+        
+        ' --- Read source data ---
+        Set dataRange = wsSource.Range(wsSource.Cells(headerRow + 1, 1), wsSource.Cells(lastRow, lastCol))
+        dataArr = dataRange.Value
+        
+        ' --- Dictionary logic ---
+        Dim unitTypeCode As Variant, rents As Object, sqftVals As Object
+        Dim rentVal As Variant, sqftVal As Variant
+        Dim coll As Collection
+        
+        For i = 1 To UBound(dataArr, 1)
+            unitTypeCode = Trim(CStr(dataArr(i, colUnitType)))
+            If unitTypeCode = "" Then GoTo NextRow
+            
+            ' --- Clean rent ---
+            rentVal = Replace(Replace(Replace(Trim(CStr(dataArr(i, colRent))), "$", ""), ",", ""), " ", "")
+            If Not IsNumeric(rentVal) Then rentVal = 0
+            
+            ' --- Clean SQFT ---
+            sqftVal = Replace(Replace(Trim(CStr(dataArr(i, colSQFT))), ",", ""), " ", "")
+            If Not IsNumeric(sqftVal) Then sqftVal = 0
+            
+            ' --- Merge ---
+            If Not dict.exists(unitTypeCode) Then
+                Set rents = CreateObject("Scripting.Dictionary")
+                rents(CStr(rentVal)) = True
+                
+                Set sqftVals = CreateObject("Scripting.Dictionary")
+                sqftVals(CStr(sqftVal)) = True
+                
+                Set coll = New Collection
+                coll.Add dataArr(i, colDescription)
+                coll.Add dataArr(i, colBeds)
+                coll.Add dataArr(i, colBaths)
+                coll.Add sqftVals
+                coll.Add rents
+                dict.Add unitTypeCode, coll
+            Else
+                Set rents = dict(unitTypeCode)(5)
+                rents(CStr(rentVal)) = True
+                
+                Set sqftVals = dict(unitTypeCode)(4)
+                sqftVals(CStr(sqftVal)) = True
+            End If
+NextRow:
+        Next i
+        
+        ' --- Write to ETL ---
+        Dim item As Collection, sqftKey As Variant, rentKey As Variant
+        
+        For Each unitTypeCode In dict.keys
+            Set item = dict(unitTypeCode)
+            
+            wsETL.Cells(r, 1).Value = unitTypeCode
+            wsETL.Cells(r, 2).Value = ""
+            wsETL.Cells(r, 3).Value = propertyCode
+            'wsETL.Cells(r, 4).Value = item(1)
+            wsETL.Cells(r, 5).Value = item(2)
+             '=== Description Logic ===
+            Dim descText As String
+            Dim bedsVal As String, bathsVal As String
+            
+            bedsVal = Trim(CStr(item(2)))
+            bathsVal = Trim(CStr(item(3)))
+            
+            descText = Trim(CStr(item(1))) ' Original description from file
+            
+            If descText = "" Then
+                ' Build description: propertyname + bed/bath
+                If Len(propertyName) > 29 Then
+                    descText = propertyName & " " & bedsVal & "B " & bathsVal & "B"
+                Else
+                    descText = propertyName & " " & bedsVal & "Bed " & bathsVal & "Bath"
+                End If
+            End If
+            
+            wsETL.Cells(r, 4).Value = descText
+            '=========================
+            wsETL.Cells(r, 6).Value = item(3)
+            
+' SQFT
+If item(4).Count > 1 Then
+    ' Multiple SQFT values found ? use 0
+    wsETL.Cells(r, 7).Value = 0
+Else
+    For Each sqftKey In item(4).keys
+        If val(sqftKey) <> 0 Then
+            wsETL.Cells(r, 7).Value = CLng(sqftKey)
+        Else
+            wsETL.Cells(r, 7).Value = 0
+        End If
+    Next sqftKey
+End If
+
+            
+' Rent
+If item(5).Count > 1 Then
+    ' Multiple rent amounts found ? use 0.00
+    wsETL.Cells(r, 8).Value = 0
+Else
+    For Each rentKey In item(5).keys
+        If val(rentKey) <> 0 Then
+            wsETL.Cells(r, 8).Value = Format(val(rentKey), "0.00")
+        Else
+            wsETL.Cells(r, 8).Value = 0
+        End If
+    Next rentKey
+End If
+
+            
+            r = r + 1
+        Next unitTypeCode
+        
+        wbSource.Close False
+        fileName = Dir()
+    Loop
+    
+    wsETL.Columns(7).NumberFormat = "0"
+    wsETL.Columns(8).NumberFormat = "0.00"
+    
+    MsgBox "ETL_ResUnitTypes populated successfully.", vbInformation
+    
+CleanExit:
+    Application.DisplayAlerts = True
+    Application.ScreenUpdating = True
+    Exit Sub
+
+CleanUp:
+    On Error Resume Next
+    If Not wbSource Is Nothing Then wbSource.Close False
+    Resume CleanExit
+
+ErrHandler:
+    MsgBox "Error: " & Err.Description, vbCritical
+    Resume CleanExit
+End Sub
+Private Function GetPropertyNameFromMatrix(ByVal propmatrixpath As String, ByVal propertyCode As String) As String
+    Dim fso As Object, folder As Object, file As Object
+    Dim wbMatrix As Workbook
+    Dim ws As Worksheet
+    Dim lastRow As Long, lastCol As Long
+    Dim colCode As Long, colName As Long
+    Dim i As Long
+    Dim headerVal As String
+    Dim foundName As String
+    Dim headerRow As Long: headerRow = 5
+    
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    Set folder = fso.GetFolder(propmatrixpath)
+    
+    ' Loop through all Excel files in folder
+    For Each file In folder.Files
+        If LCase(file.name) Like "*.xls*" Then
+            On Error Resume Next
+            Set wbMatrix = Workbooks.Open(file.Path, ReadOnly:=True)
+            On Error GoTo 0
+            
+            If Not wbMatrix Is Nothing Then
+                For Each ws In wbMatrix.Worksheets
+                    ' Identify header columns in row 5
+                    lastCol = ws.Cells(headerRow, ws.Columns.Count).End(xlToLeft).Column
+                    colCode = 0: colName = 0
+                    
+                    For i = 1 To lastCol
+                        headerVal = LCase(Trim(ws.Cells(headerRow, i).Value))
+                        If headerVal Like "*property code*" Then colCode = i
+                        If headerVal Like "*property name*" Or headerVal Like "*description*" Then colName = i
+                    Next i
+                    
+                    If colCode > 0 And colName > 0 Then
+                        lastRow = ws.Cells(ws.Rows.Count, colCode).End(xlUp).Row
+                        For i = headerRow + 1 To lastRow
+                            If LCase(CleanTrim(CStr(ws.Cells(i, colCode).Value))) = LCase(CleanTrim(propertyCode)) Then
+                                foundName = CleanTrim(CStr(ws.Cells(i, colName).Value))
+                                Debug.Print "Found in file: " & wbMatrix.name & _
+                                            " | Property Code: " & propertyCode & _
+                                            " | Property Name: " & foundName
+                                
+                                GetPropertyNameFromMatrix = foundName
+                                wbMatrix.Close False
+                                Exit Function
+                            End If
+                        Next i
+                    End If
+                Next ws
+                wbMatrix.Close False
+            End If
+        End If
+    Next file
+    
+    GetPropertyNameFromMatrix = "" ' not found
+End Function
+
+'-------------------------------------------------
+' Macro: Generate ETL_ResUnitTypes CSV (Overwrite if exists)
+'-------------------------------------------------
+Sub Generate_ETL_ResUnitTypes_CSV_Direct()
+    On Error GoTo ErrHandler
+    
+    Dim wbThis As Workbook
+    Dim wsMain As Worksheet
+    Dim wsComm As Worksheet
+    Dim folderPath As String
+    Dim xlsxFullPath As String
+    Dim lastRow As Long
+    Dim lastSlashPos As Long
+    Dim wasHidden As Boolean
+    Dim lastCell As Range
+    
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    
+    Set wbThis = ThisWorkbook
+    Set wsMain = wbThis.Sheets("Main_Filter")
+    
+    '--- Get folder path ---
+    folderPath = Trim(wsMain.Range("C13").Value)
+    
+    lastSlashPos = InStrRev(folderPath, "\")
+    If lastSlashPos > 0 Then folderPath = Left(folderPath, lastSlashPos)
+    If Right(folderPath, 1) <> "\" Then folderPath = folderPath & "\"
+    
+    '--- Reference ETL sheet ---
+    On Error Resume Next
+    Set wsComm = wbThis.Sheets("ETL_ResUnitTypes")
+    On Error GoTo 0
+    
+    If wsComm Is Nothing Then
+        MsgBox "ETL_ResUnitTypes sheet not found.", vbCritical
+        GoTo CleanExit
+    End If
+    
+    '--- Remember original hidden state ---
+    wasHidden = (wsComm.Visible <> xlSheetVisible)
+    wsComm.Visible = xlSheetVisible
+    
+    '--- Check if data exists ---
+    Set lastCell = wsComm.Cells.Find("*", SearchOrder:=xlByRows, SearchDirection:=xlPrevious)
+    
+    If lastCell Is Nothing Or lastCell.Row < 3 Then
+        MsgBox "No data to export for ETL Object UnitType.", vbExclamation
+        GoTo RestoreVisibility
+    End If
+    
+    lastRow = lastCell.Row
+    
+    '--- Create temporary workbook for CSV ---
+    Dim wbTemp As Workbook, wsTemp As Worksheet
+    Set wbTemp = Workbooks.Add
+    Set wsTemp = wbTemp.Sheets(1)
+    
+    '--- Copy title + headers ---
+    wsComm.Rows("1:2").Copy wsTemp.Rows(1)
+    
+    '--- Copy data from row 3 onwards ---
+    wsComm.Rows("3:" & lastRow).Copy wsTemp.Rows(3)
+    
+    '======================================================
+    ' CLEAR ONLY BACKGROUND COLORS IN THE EXPORTED FILE
+    ' (not touching your main sheet!)
+    '======================================================
+    Dim lastCol As Long
+    lastCol = wsTemp.Cells(2, wsTemp.Columns.Count).End(xlToLeft).Column
+
+    wsTemp.Range(wsTemp.Cells(3, 1), wsTemp.Cells(lastRow, lastCol)).Interior.ColorIndex = xlNone
+    '======================================================
+    
+    '--- Construct Excel file path ---
+    xlsxFullPath = folderPath & "ETL_All_ResUnitTypes.xlsx"
+    
+    '--- Delete existing Excel file if exists ---
+    If Dir(xlsxFullPath) <> "" Then Kill xlsxFullPath
+    
+    '--- Save new Excel file ---
+    wbTemp.SaveAs fileName:=xlsxFullPath, FileFormat:=xlOpenXMLWorkbook, CreateBackup:=False
+    wbTemp.Close SaveChanges:=False
+    
+    MsgBox "ETL_ResUnitTypes Excel file generated successfully:" & vbCrLf & xlsxFullPath, vbInformation
+
+RestoreVisibility:
+    If wasHidden Then wsComm.Visible = xlSheetVeryHidden
+
+CleanExit:
+    Application.DisplayAlerts = True
+    Application.ScreenUpdating = True
+    Exit Sub
+
+ErrHandler:
+    MsgBox "Error: " & Err.Description, vbCritical
+    Resume RestoreVisibility
+End Sub
+
+Sub Clear_ETL_ResUnitTypes()
+    Dim ws As Worksheet
+    Dim logWS As Worksheet
+    Dim rng As Range
+    Dim lastRow As Long
+    Dim i As Long
+
+    Set ws = ThisWorkbook.Sheets("ETL_ResUnitTypes")
+    Set logWS = ThisWorkbook.Sheets("Error_Tracking")
+
+    '==============================================
+    ' DELETE ONLY LOGS FOR THIS SHEET FROM LOG PAGE
+    '==============================================
+    lastRow = logWS.Cells(logWS.Rows.Count, "A").End(xlUp).Row
+
+    For i = lastRow To 2 Step -1
+        If Trim(logWS.Cells(i, 1).Value) = "ETL_ResUnitTypes" Then
+            logWS.Rows(i).Delete
+        End If
+    Next i
+
+    '==============================================
+    ' CLEAN THE TEMPLATE (values + highlight)
+    '==============================================
+    Set rng = ws.Rows("3:" & ws.Rows.Count)
+
+    rng.ClearContents                  ' Clear values
+    rng.Interior.ColorIndex = xlNone   ' Remove cell highlights
+    rng.FormatConditions.Delete         ' Remove conditional formatting
+
+    ' Keep template formatting intact
+    ws.Visible = xlSheetHidden
+End Sub
+
+
+
+
+
+

@@ -1,0 +1,838 @@
+Attribute VB_Name = "Unit"
+'=========================================================
+' Module: ETL_CommUnit (Folder-based, Multiple Files)
+' Purpose: Populate ETL_CommUnits sheet by reading all Excel files in a folder
+' Updated: Keeps leading zeros in Building ID using GetBuildingCode()
+'=========================================================
+
+Sub Generate_ETL_CommUnit_Sheet()
+    On Error GoTo ErrHandler
+    
+    Dim wsComm As Worksheet
+    Dim wbSource As Workbook
+    Dim wsSource As Worksheet
+    Dim wsBldg As Worksheet
+    Dim wbThis As Workbook
+    Dim wsMain As Worksheet
+    
+    Dim folderPath As String, fileName As String
+    Dim propertyCode As String
+    Dim lastRow As Long, destRow As Long
+    Dim i As Long
+    Dim bldgDict As Object
+    Dim bldgID As String
+    Dim bldgData As Variant
+    Dim cityCol As Long, stateCol As Long, zipCol As Long, addrCol As Long
+    Dim rentalTypeCol As Long
+    Dim rawAddress As String, finalAddress As String, unitCode As String
+    Dim countryCol As Long
+    
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    
+    Set wbThis = ThisWorkbook
+    Set wsMain = wbThis.Sheets("Main_Filter")
+    
+    '-------------------------------------------------
+    ' Get folder path from Unit sheet
+    '-------------------------------------------------
+    folderPath = Trim(wsMain.Range("C13").MergeArea.Cells(1, 1).Value)
+    If folderPath = "" Or Dir(folderPath, vbDirectory) = "" Then
+        MsgBox "Invalid or missing Compliance Workbook folder path.", vbExclamation
+        GoTo CleanExit
+    End If
+    If Right(folderPath, 1) <> "\" Then folderPath = folderPath & "\"
+    
+    '-------------------------------------------------
+    ' Reference ETL_CommUnits sheet
+    '-------------------------------------------------
+    On Error Resume Next
+    Set wsComm = wbThis.Sheets("ETL_CommUnits")
+    On Error GoTo 0
+    
+    If wsComm Is Nothing Then
+        MsgBox "ETL_CommUnits sheet not found.", vbCritical
+        GoTo CleanExit
+    End If
+    
+    wsComm.Visible = xlSheetVisible
+    
+    ' Clear existing data (from row 3 downward)
+    With wsComm.Rows("3:" & wsComm.Rows.Count)
+        .ClearContents
+        .Interior.ColorIndex = xlNone
+    End With
+    
+    wsComm.Columns(18).NumberFormat = "General"
+    wsComm.Columns(19).NumberFormat = "General"
+    
+    ' Identify key headers
+    cityCol = FindHeaderColumn(wsComm, "City")
+    stateCol = FindHeaderColumn(wsComm, "State")
+    zipCol = FindHeaderColumn(wsComm, "Zip_Code")
+    addrCol = FindHeaderColumn(wsComm, "Address_1")
+    rentalTypeCol = FindHeaderColumn(wsComm, "Rental_Type")
+    countryCol = FindHeaderColumn(wsComm, "Country")
+    
+    If cityCol = 0 Or stateCol = 0 Or zipCol = 0 Or addrCol = 0 Or rentalTypeCol = 0 Or countryCol = 0 Then
+        MsgBox "Unable to locate required columns.", vbCritical
+        GoTo CleanExit
+    End If
+    
+    destRow = 3
+    
+    Dim colBldgID As Long, colAddr As Long, colCity As Long, colState As Long, colZip As Long
+    Dim colProp As Long, colBldg As Long, colUnit As Long, colAddress As Long
+    Dim colBeds As Long, colSQFT As Long, colAMI As Long
+    Dim colRent As Long
+
+
+    '=========================================================
+    ' Loop through all Excel files
+    '=========================================================
+    fileName = Dir(folderPath & "*.xls*")
+    Do While fileName <> ""
+        
+        Set wbSource = Workbooks.Open(folderPath & fileName, ReadOnly:=True)
+        
+        On Error Resume Next
+        Set wsSource = wbSource.Sheets("AMI & Unit Type Mapping")
+        Set wsBldg = wbSource.Sheets("Building Info")
+        On Error GoTo 0
+        
+        If Not wsSource Is Nothing And Not wsBldg Is Nothing Then
+        
+            colBldgID = Common.FindHeaderColumn(wsBldg, "Voyager Building ID", 2)
+            colAddr = Common.FindHeaderColumn(wsBldg, "Building Address", 2)
+            colCity = Common.FindHeaderColumn(wsBldg, "Building City", 2)
+            colState = Common.FindHeaderColumn(wsBldg, "Building State", 2)
+            colZip = Common.FindHeaderColumn(wsBldg, "Building ZIP", 2)
+            
+            Set bldgDict = CreateObject("Scripting.Dictionary")
+            lastRow = wsBldg.Cells(wsBldg.Rows.Count, colBldgID).End(xlUp).Row
+            
+            '-------------------------------------------------
+            ' Load Building Info dictionary
+            '-------------------------------------------------
+            Dim city As String, state As String, zipCode As String, bldgAddr As String
+            
+            For i = 2 To lastRow
+                If Not IsEmpty(wsBldg.Cells(i, colBldgID).Value) Then
+                    bldgID = GetBuildingCode(wsBldg.Cells(i, colBldgID))
+                    If Not bldgDict.exists(bldgID) Then
+                        bldgAddr = Trim(wsBldg.Cells(i, colAddr).Value)
+                        city = Trim(wsBldg.Cells(i, colCity).Value)
+                        state = CleanState(Trim(wsBldg.Cells(i, colState).Value))
+                        zipCode = Trim(wsBldg.Cells(i, colZip).Value)
+                        bldgDict.Add bldgID, Array(bldgAddr, city, state, zipCode)
+                    End If
+                End If
+            Next i
+            
+            lastRow = wsSource.Cells(wsSource.Rows.Count, "A").End(xlUp).Row
+            
+            '=========================================================
+            ' Process each row in AMI & Unit Type Mapping
+            '=========================================================
+            
+            colProp = Common.FindHeaderColumn(wsSource, "Property Code")
+            colBldg = Common.FindHeaderColumn(wsSource, "Voyager Building ID")
+            colUnit = Common.FindHeaderColumn(wsSource, "Unit Code")
+            colAddress = FindHeaderColumnContains(wsSource, "Unit Address with City, State, and ZIP")
+            colBeds = Common.FindHeaderColumn(wsSource, "Bedroom Size")
+            colSQFT = Common.FindHeaderColumn(wsSource, "Unit Square Footage")
+            colUT = FindHeaderColumnContains(wsSource, "Voyager Unit Type")
+            colRent = Common.FindHeaderColumn(wsSource, "Market Unit Rent")
+            
+            If colProp = 0 Then
+                MsgBox "Unable to locate Address columns.", vbCritical
+                GoTo CleanExit
+            End If
+    
+
+            For i = 2 To lastRow
+                
+     '-------------------------------------------------
+    ' STOP processing when Unit Code is blank
+    '-------------------------------------------------
+    If Trim(wsSource.Cells(i, colUnit).Value) = "" Then Exit For
+    
+                propertyCode = Trim(CStr(wsSource.Cells(i, colProp).Value))
+                bldgID = GetBuildingCode(wsSource.Cells(i, colBldg))
+                unitCode = CleanUnitCode(Trim(CStr(wsSource.Cells(i, colUnit).Value)))
+                
+'---------------------------------------------------------
+' If Column D is blank ? Build Address_1 from Building Info
+'---------------------------------------------------------
+rawAddress = Trim(CStr(wsSource.Cells(i, colAddress).Value))
+
+If rawAddress = "" Then
+    If bldgDict.exists(bldgID) Then
+        bldgData = bldgDict(bldgID)
+        Dim bldgStreet As String, cleanUnit As String
+
+        bldgStreet = Trim(CStr(bldgData(0)))  ' Building Info column C
+
+        '--- remove ALL spaces from unit code ---
+        cleanUnit = Replace(unitCode, " ", "")
+        cleanUnit = Trim(cleanUnit)
+
+        If bldgStreet <> "" Then
+            finalAddress = bldgStreet & " #" & cleanUnit
+        Else
+            finalAddress = "#" & cleanUnit
+        End If
+    Else
+        '--- building not found ---
+        cleanUnit = Replace(unitCode, " ", "")
+        cleanUnit = Trim(cleanUnit)
+        finalAddress = "#" & cleanUnit
+    End If
+
+    GoTo Address_1_Done  ' Skip normal logic
+End If
+
+
+                
+'=====================================================
+' FINAL Address_1 Extraction (City-based ? Fallback Logic)
+'=====================================================
+rawAddress = Trim(CStr(wsSource.Cells(i, colAddress).Value))
+unitCode = CleanUnitCode(Trim(CStr(wsSource.Cells(i, colUnit).Value)))
+
+Dim addrParts As Variant, baseAddress As String
+Dim regEx As Object, mt As Object
+Dim unitTail As String, lastMatchEnd As Long
+Dim cityPos As Long
+Dim cityName As String
+Dim p As Long
+
+finalAddress = ""
+cityName = ""  ' ensure it's defined
+
+'----------------------------------------------
+' NORMALIZE rawAddress first (tabs, NBSP, multi-spaces)
+'----------------------------------------------
+rawAddress = Replace(rawAddress, vbTab, " ")
+rawAddress = Replace(rawAddress, Chr(160), " ")   ' non-breaking space -> normal space
+
+Set regEx = CreateObject("VBScript.RegExp")
+regEx.Pattern = "\s+"
+regEx.Global = True
+rawAddress = regEx.Replace(rawAddress, " ")
+rawAddress = Trim(rawAddress)
+
+'----------------------------------------------
+' Apply the ". " -> ", " fix (like you had in fallback)
+'----------------------------------------------
+If InStr(rawAddress, ",") = 0 Then
+    p = InStr(rawAddress, ". ")
+    If p > 0 Then
+        If Mid$(rawAddress, p + 2, 1) Like "[A-Z]" Then
+            rawAddress = Left(rawAddress, p) & ", " & Mid$(rawAddress, p + 2)
+        End If
+    End If
+End If
+
+'----------------------------------------------
+' STEP 1 ? City-based extraction (highest priority)
+'----------------------------------------------
+If bldgDict.exists(bldgID) Then
+    bldgData = bldgDict(bldgID)
+    cityName = Trim(CStr(bldgData(1)))
+End If
+
+If cityName <> "" Then
+    ' normalize cityName too
+    cityName = Replace(cityName, vbTab, " ")
+    cityName = Replace(cityName, Chr(160), " ")
+    cityName = regEx.Replace(Trim(cityName), " ")
+    
+    ' Use regex to find whole-word match for city (handles multi-word cities)
+    Set regEx = CreateObject("VBScript.RegExp")
+    regEx.IgnoreCase = True
+    regEx.Global = False
+    regEx.Pattern = "\b" & Replace(Replace(cityName, "(", "\("), ")", "\)") & "\b"
+    regEx.Pattern = Replace(regEx.Pattern, " ", "\s+") ' allow flexible spacing between words
+
+    If regEx.Test(rawAddress) Then
+        Set mt = regEx.Execute(rawAddress)(0)  ' first match
+        cityPos = mt.FirstIndex + 1            ' RegExp.FirstIndex is 0-based, InStr is 1-based
+        
+        ' Pull everything BEFORE the city
+        If cityPos > 1 Then
+            finalAddress = Trim(Left(rawAddress, cityPos - 1))
+            ' Remove trailing comma if any
+            If Right(finalAddress, 1) = "," Then
+                finalAddress = Trim(Left(finalAddress, Len(finalAddress) - 1))
+            End If
+        End If
+    End If
+End If
+
+'----------------------------------------------
+' If city-based extraction worked, skip fallback
+'----------------------------------------------
+If finalAddress <> "" Then GoTo Address_1_Done
+
+'=====================================================
+' STEP 2 ? FALLBACK: Your original Address_1 logic
+'=====================================================
+If rawAddress <> "" Then
+    ' Base street
+    addrParts = Split(rawAddress, ",")
+    baseAddress = Trim(addrParts(0))
+
+    ' Unit tail extraction
+    If InStr(unitCode, "-") > 0 Then
+        unitTail = Split(unitCode, "-")(UBound(Split(unitCode, "-")))
+    Else
+        unitTail = unitCode
+    End If
+
+    ' Detect explicit unit labels
+    Set regEx = CreateObject("VBScript.RegExp")
+    regEx.Global = True
+    regEx.IgnoreCase = True
+    regEx.Pattern = "\b(?:Apt|Apartment|Unit|#|Ste|Suite|Lot|Bldg)\s*[A-Za-z0-9\-]+"
+
+    lastMatchEnd = 0
+    If regEx.Test(baseAddress) Then
+        For Each mt In regEx.Execute(baseAddress)
+            lastMatchEnd = mt.FirstIndex + Len(mt.Value)
+        Next mt
+    End If
+
+    ' Detect numeric tail (not at beginning)
+    Set regEx = CreateObject("VBScript.RegExp")
+    regEx.Global = True
+    regEx.IgnoreCase = True
+    regEx.Pattern = "(^|[^\w])" & unitTail & "([^\w]|$)"
+
+    If regEx.Test(baseAddress) Then
+        For Each mt In regEx.Execute(baseAddress)
+            If mt.FirstIndex > 1 Then
+                lastMatchEnd = Application.Max(lastMatchEnd, mt.FirstIndex + Len(mt.Value))
+            End If
+        Next mt
+    End If
+
+    If lastMatchEnd > 0 Then
+        finalAddress = Trim(Left(baseAddress, lastMatchEnd))
+    Else
+        finalAddress = baseAddress
+    End If
+End If
+
+Address_1_Done:
+' finalAddress now contains the computed street address (trimmed, comma-free)
+
+                
+                ' Extract Rent/SQFT/Bed
+                Dim rentVal As Variant, sqftVal As Variant, bedVal As Variant
+                
+                rentVal = GetNumericPart(wsSource.Cells(i, colRent).Value)
+                sqftVal = GetNumericPart(wsSource.Cells(i, colSQFT).Value)
+                bedVal = GetNumericPart(wsSource.Cells(i, colBeds).Value)
+                
+                '=========================================================
+                ' Write Basic Fields
+                '=========================================================
+                wsComm.Cells(destRow, 1).Value = propertyCode
+                wsComm.Cells(destRow, 2).Value = unitCode
+                wsComm.Cells(destRow, addrCol).Value = finalAddress
+                wsComm.Cells(destRow, 9).Value = bldgID
+                wsComm.Cells(destRow, 18).Value = rentVal
+                wsComm.Cells(destRow, 19).Value = sqftVal
+                wsComm.Cells(destRow, 21).Value = bedVal
+                wsComm.Cells(destRow, rentalTypeCol).Value = "Residential"
+                wsComm.Cells(destRow, 25).Value = wsSource.Cells(i, colUT).Value
+                
+                '=========================================================
+                ' CITY (MANDATORY FROM BUILDING INFO)
+                '=========================================================
+                Dim cityFinal As String
+                cityFinal = ""
+                
+                If bldgDict.exists(bldgID) Then
+                    bldgData = bldgDict(bldgID)
+                    cityFinal = Trim(bldgData(1))     ' ALWAYS FROM BUILDING INFO
+                End If
+                
+                wsComm.Cells(destRow, cityCol).Value = cityFinal
+                
+                '=========================================================
+                ' STATE PRIORITY LOGIC (unchanged)
+                '=========================================================
+                Dim stateFinal As String
+                Dim unitAddr_S As String
+                Dim token As Variant
+                Dim st As Variant
+                Dim stateMap As Object
+                Dim words As Variant
+                Dim idx As Long
+                Dim foundState As Boolean
+
+                stateFinal = ""
+                foundState = False
+
+                If bldgDict.exists(bldgID) Then
+                    bldgData = bldgDict(bldgID)
+                    If Trim(bldgData(2)) <> "" Then
+                        stateFinal = Trim(bldgData(2))
+                        foundState = True
+                    End If
+                End If
+
+                If Not foundState Then
+                    unitAddr_S = Trim(CStr(wsSource.Cells(i, colAddr).Value))
+
+                    If unitAddr_S <> "" Then
+                        Set stateMap = CreateObject("Scripting.Dictionary")
+                        stateMap.Add "alabama", "AL": stateMap.Add "alaska", "AK"
+                        stateMap.Add "arizona", "AZ": stateMap.Add "arkansas", "AR"
+                        stateMap.Add "california", "CA": stateMap.Add "colorado", "CO"
+                        stateMap.Add "connecticut", "CT": stateMap.Add "delaware", "DE"
+                        stateMap.Add "florida", "FL": stateMap.Add "georgia", "GA"
+                        stateMap.Add "hawaii", "HI": stateMap.Add "idaho", "ID"
+                        stateMap.Add "illinois", "IL": stateMap.Add "indiana", "IN"
+                        stateMap.Add "iowa", "IA": stateMap.Add "kansas", "KS"
+                        stateMap.Add "kentucky", "KY": stateMap.Add "louisiana", "LA"
+                        stateMap.Add "maine", "ME": stateMap.Add "maryland", "MD"
+                        stateMap.Add "massachusetts", "MA": stateMap.Add "michigan", "MI"
+                        stateMap.Add "minnesota", "MN": stateMap.Add "mississippi", "MS"
+                        stateMap.Add "missouri", "MO": stateMap.Add "montana", "MT"
+                        stateMap.Add "nebraska", "NE": stateMap.Add "nevada", "NV"
+                        stateMap.Add "new hampshire", "NH": stateMap.Add "new jersey", "NJ"
+                        stateMap.Add "new mexico", "NM": stateMap.Add "new york", "NY"
+                        stateMap.Add "north carolina", "NC": stateMap.Add "north dakota", "ND"
+                        stateMap.Add "ohio", "OH": stateMap.Add "oklahoma", "OK"
+                        stateMap.Add "oregon", "OR": stateMap.Add "pennsylvania", "PA"
+                        stateMap.Add "rhode island", "RI": stateMap.Add "south carolina", "SC"
+                        stateMap.Add "south dakota", "SD": stateMap.Add "tennessee", "TN"
+                        stateMap.Add "texas", "TX": stateMap.Add "utah", "UT"
+                        stateMap.Add "vermont", "VT": stateMap.Add "virginia", "VA"
+                        stateMap.Add "washington", "WA": stateMap.Add "west virginia", "WV"
+                        stateMap.Add "wisconsin", "WI": stateMap.Add "wyoming", "WY"
+                        stateMap.Add "district of columbia", "DC"
+
+                        For Each token In stateMap.keys
+                            If InStr(1, LCase(unitAddr_S), token, vbTextCompare) > 0 Then
+                                stateFinal = stateMap(token)
+                                foundState = True
+                                Exit For
+                            End If
+                        Next token
+
+                        If Not foundState Then
+                            words = Split(unitAddr_S, " ")
+                            For idx = LBound(words) To UBound(words)
+                                If Len(words(idx)) = 2 Then
+                                    For Each st In stateMap.Items
+                                        If UCase(words(idx)) = st Then
+                                            stateFinal = st
+                                            foundState = True
+                                            Exit For
+                                        End If
+                                    Next st
+                                End If
+                                If foundState Then Exit For
+                            Next idx
+                        End If
+                    End If
+                End If
+
+                If stateFinal <> "" Then stateFinal = CleanState(stateFinal)
+                wsComm.Cells(destRow, stateCol).Value = stateFinal
+                
+                '=========================================================
+                ' ZIP PRIORITY LOGIC (unchanged)
+                '=========================================================
+                Dim zipFinal As String
+                Dim unitAddr_Z As String
+                Dim last5 As String
+
+                zipFinal = ""
+
+                If bldgDict.exists(bldgID) Then
+                    bldgData = bldgDict(bldgID)
+                    If Trim(bldgData(3)) <> "" Then
+                        zipFinal = Trim(bldgData(3))
+                    End If
+                End If
+
+                If zipFinal = "" Then
+                    unitAddr_Z = Trim(CStr(wsSource.Cells(i, colAddr).Value))
+                    If Len(unitAddr_Z) >= 5 Then
+                        last5 = Right(unitAddr_Z, 5)
+                        If IsNumeric(last5) Then zipFinal = last5
+                    End If
+                End If
+
+                wsComm.Cells(destRow, zipCol).Value = zipFinal
+
+                '=========================================================
+                ' COUNTRY
+                '=========================================================
+                wsComm.Cells(destRow, countryCol).Value = "US"
+                
+                destRow = destRow + 1
+            Next i
+        
+        Else
+            MsgBox "Skipping file (missing required sheets): " & fileName, vbExclamation
+        End If
+        
+        wbSource.Close SaveChanges:=False
+        Set wsSource = Nothing
+        Set wsBldg = Nothing
+        Set bldgDict = Nothing
+        
+        fileName = Dir()
+    Loop
+    
+    wsComm.Columns.AutoFit
+
+    MsgBox "ETL_CommUnits Excel file populated successfully."
+
+CleanExit:
+    Application.DisplayAlerts = True
+    Application.ScreenUpdating = True
+    Exit Sub
+
+ErrHandler:
+    MsgBox "Error: " & Err.Description, vbCritical
+    Resume CleanExit
+End Sub
+
+'=========================================================
+' Helper: Preserve leading zeros in Building IDs
+'=========================================================
+Function GetBuildingCode(cell As Range) As String
+    Dim code As String
+    code = Trim(cell.Text)
+    If code = "" Then code = Trim(CStr(cell.Value))
+    GetBuildingCode = code
+End Function
+
+
+'-------------------------------------------------
+' Helper: Extract numeric part from text
+'-------------------------------------------------
+Public Function GetNumericPart(ByVal val As Variant) As Variant
+    Dim s As String
+    Dim regEx As Object
+
+    If IsError(val) Or IsEmpty(val) Then
+        GetNumericPart = ""
+        Exit Function
+    End If
+
+    s = Trim(CStr(val))
+
+    If s = "" Then
+        GetNumericPart = ""
+        Exit Function
+    End If
+
+    ' Remove currency symbols and spaces ONLY
+    s = Replace(s, "$", "")
+    s = Replace(s, "?", "")
+    s = Replace(s, "?", "")
+    s = Replace(s, "?", "")
+    s = Replace(s, Chr(160), "") ' NBSP
+    s = Replace(s, " ", "")
+
+    ' Keep digits, comma, decimal
+    Set regEx = CreateObject("VBScript.RegExp")
+    regEx.Pattern = "[^0-9.,-]"
+    regEx.Global = True
+    s = regEx.Replace(s, "")
+
+    ' Remove thousand separators
+    s = Replace(s, ",", "")
+
+    If IsNumeric(s) Then
+        GetNumericPart = CDbl(s)
+    Else
+        GetNumericPart = ""
+    End If
+End Function
+
+
+
+'-------------------------------------------------
+' Helper: Clean Unit Code
+'-------------------------------------------------
+Function CleanUnitCode(ByVal uCode As String) As String
+    Dim regEx As Object
+    Set regEx = CreateObject("VBScript.RegExp")
+    
+    regEx.Pattern = "\s+"
+    regEx.Global = True
+    uCode = regEx.Replace(uCode, "-")
+    
+    regEx.Pattern = "[^A-Za-z0-9\-]"
+    uCode = regEx.Replace(uCode, "")
+    
+    regEx.Pattern = "-+"
+    uCode = regEx.Replace(uCode, "-")
+    
+    Do While Left(uCode, 1) = "-"
+        uCode = Mid(uCode, 2)
+    Loop
+    
+    Do While Right(uCode, 1) = "-"
+        uCode = Left(uCode, Len(uCode) - 1)
+    Loop
+    
+    CleanUnitCode = uCode
+End Function
+
+
+'-------------------------------------------------
+' Find header column by name
+'-------------------------------------------------
+Function FindHeaderColumn(ws As Worksheet, headerName As String) As Long
+    Dim cell As Range
+    For Each cell In ws.Rows(2).Cells
+        If Trim(LCase(cell.Value)) = LCase(headerName) Then
+            FindHeaderColumn = cell.Column
+            Exit Function
+        End If
+    Next cell
+    FindHeaderColumn = 0
+End Function
+
+Function FindHeaderColumnContains(ws As Worksheet, ByVal keyword As String, _
+                                  Optional headerRowStart As Long = 1, _
+                                  Optional headerRowEnd As Long = 20) As Long
+    Dim r As Long
+    Dim c As Long
+    Dim cellText As String
+    Dim lastCol As Long
+    Dim maxLastCol As Long
+    
+    maxLastCol = 1 ' Initialize
+    
+    ' Find max last column across all rows in the search range
+    For r = headerRowStart To headerRowEnd
+        lastCol = ws.Cells(r, ws.Columns.Count).End(xlToLeft).Column
+        If lastCol > maxLastCol Then maxLastCol = lastCol
+    Next r
+
+    ' Normalize the keyword
+    keyword = CleanTrim(keyword)
+
+    ' Scan all rows and columns up to maxLastCol
+    For r = headerRowStart To headerRowEnd
+        For c = 1 To maxLastCol
+            If Not IsError(ws.Cells(r, c).Value) Then
+                cellText = Replace(Replace(ws.Cells(r, c).Value, vbCr, ""), vbLf, "")
+                cellText = CleanTrim(cellText)
+                
+                'Debug.Print cellText
+                
+                ' Case-insensitive CONTAINS check
+                If InStr(1, cellText, keyword, vbTextCompare) > 0 Then
+                    FindHeaderColumnContains = c
+                    Exit Function
+                End If
+            End If
+        Next c
+    Next r
+
+    FindHeaderColumnContains = 0
+End Function
+
+
+
+'-------------------------------------------------
+' Normalize State
+'-------------------------------------------------
+Function CleanState(stateValue As String) As String
+    Dim stateMap As Object
+    Set stateMap = CreateObject("Scripting.Dictionary")
+    
+    stateMap.Add "alabama", "AL"
+    stateMap.Add "alaska", "AK"
+    stateMap.Add "arizona", "AZ"
+    stateMap.Add "arkansas", "AR"
+    stateMap.Add "california", "CA"
+    stateMap.Add "colorado", "CO"
+    stateMap.Add "connecticut", "CT"
+    stateMap.Add "delaware", "DE"
+    stateMap.Add "florida", "FL"
+    stateMap.Add "georgia", "GA"
+    stateMap.Add "hawaii", "HI"
+    stateMap.Add "idaho", "ID"
+    stateMap.Add "illinois", "IL"
+    stateMap.Add "indiana", "IN"
+    stateMap.Add "iowa", "IA"
+    stateMap.Add "kansas", "KS"
+    stateMap.Add "kentucky", "KY"
+    stateMap.Add "louisiana", "LA"
+    stateMap.Add "maine", "ME"
+    stateMap.Add "maryland", "MD"
+    stateMap.Add "massachusetts", "MA"
+    stateMap.Add "michigan", "MI"
+    stateMap.Add "minnesota", "MN"
+    stateMap.Add "mississippi", "MS"
+    stateMap.Add "missouri", "MO"
+    stateMap.Add "montana", "MT"
+    stateMap.Add "nebraska", "NE"
+    stateMap.Add "nevada", "NV"
+    stateMap.Add "new hampshire", "NH"
+    stateMap.Add "new jersey", "NJ"
+    stateMap.Add "new mexico", "NM"
+    stateMap.Add "new york", "NY"
+    stateMap.Add "north carolina", "NC"
+    stateMap.Add "north dakota", "ND"
+    stateMap.Add "ohio", "OH"
+    stateMap.Add "oklahoma", "OK"
+    stateMap.Add "oregon", "OR"
+    stateMap.Add "pennsylvania", "PA"
+    stateMap.Add "rhode island", "RI"
+    stateMap.Add "south carolina", "SC"
+    stateMap.Add "south dakota", "SD"
+    stateMap.Add "tennessee", "TN"
+    stateMap.Add "texas", "TX"
+    stateMap.Add "utah", "UT"
+    stateMap.Add "vermont", "VT"
+    stateMap.Add "virginia", "VA"
+    stateMap.Add "washington", "WA"
+    stateMap.Add "west virginia", "WV"
+    stateMap.Add "wisconsin", "WI"
+    stateMap.Add "wyoming", "WY"
+    stateMap.Add "district of columbia", "DC"
+    
+    Dim s As String
+    s = Trim(stateValue)
+    
+    If Len(s) = 2 Then
+        CleanState = UCase(s)
+    Else
+        s = LCase(s)
+        If stateMap.exists(s) Then
+            CleanState = stateMap(s)
+        Else
+            CleanState = UCase(s)
+        End If
+    End If
+End Function
+
+
+'-------------------------------------------------
+' Generate CSV Outside Folder
+'-------------------------------------------------
+Sub Generate_ETL_CommUnit_CSV_Direct()
+    On Error GoTo ErrHandler
+    
+    Dim wbThis As Workbook
+    Dim wsMain As Worksheet
+    Dim wsComm As Worksheet
+    Dim folderPath As String
+    Dim parentPath As String
+    Dim xlsxFullPath As String
+    Dim lastRow As Long
+    Dim wasHidden As Boolean
+    Dim lastCell As Range
+    
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    
+    Set wbThis = ThisWorkbook
+    Set wsMain = wbThis.Sheets("Main_Filter")
+    
+    folderPath = Trim(wsMain.Range("C13").MergeArea.Cells(1, 1).Value)
+    
+    If folderPath = "" Then
+        MsgBox "Please provide a valid folder path in C13:K13.", vbExclamation
+        GoTo CleanExit
+    End If
+    
+    If Right(folderPath, 1) <> "\" Then folderPath = folderPath & "\"
+    
+    If InStrRev(folderPath, "\") > 1 Then
+        parentPath = Left(folderPath, InStrRev(Left(folderPath, Len(folderPath) - 1), "\"))
+    Else
+        MsgBox "Unable to determine parent folder for export.", vbCritical
+        GoTo CleanExit
+    End If
+    
+    On Error Resume Next
+    Set wsComm = wbThis.Sheets("ETL_CommUnits")
+    On Error GoTo 0
+    
+    If wsComm Is Nothing Then
+        MsgBox "ETL_CommUnits sheet not found.", vbCritical
+        GoTo CleanExit
+    End If
+    
+    wasHidden = (wsComm.Visible <> xlSheetVisible)
+    wsComm.Visible = xlSheetVisible
+    
+    Set lastCell = wsComm.Cells.Find("*", SearchOrder:=xlByRows, SearchDirection:=xlPrevious)
+    
+    If lastCell Is Nothing Or lastCell.Row < 3 Then
+        MsgBox "No data to export for ETL Object Unit.", vbExclamation
+        GoTo RestoreVisibility
+    End If
+    
+    lastRow = lastCell.Row
+    
+    Dim wbTemp As Workbook, wsTemp As Worksheet
+    Set wbTemp = Workbooks.Add
+    Set wsTemp = wbTemp.Sheets(1)
+    
+    wsComm.Rows("1:2").Copy wsTemp.Rows(1)
+    wsComm.Rows("3:" & lastRow).Copy wsTemp.Rows(3)
+    
+    With wsTemp.Rows("1:" & wsTemp.Rows.Count)
+        .Interior.ColorIndex = xlNone
+        .Font.ColorIndex = xlAutomatic
+    End With
+    
+    xlsxFullPath = parentPath & "ETL_All_CommUnits.xlsx"
+    
+    If Dir(xlsxFullPath) <> "" Then Kill xlsxFullPath
+    
+    wbTemp.SaveAs fileName:=xlsxFullPath, FileFormat:=xlOpenXMLWorkbook, CreateBackup:=False
+    wbTemp.Close SaveChanges:=False
+    
+    MsgBox "ETL_CommUnits Excel file generated successfully outside the folder:" & vbCrLf & xlsxFullPath, vbInformation
+
+RestoreVisibility:
+    If wasHidden Then wsComm.Visible = xlSheetVeryHidden
+
+CleanExit:
+    Application.DisplayAlerts = True
+    Application.ScreenUpdating = True
+    Exit Sub
+
+ErrHandler:
+    MsgBox "Error: " & Err.Description, vbCritical
+    Resume RestoreVisibility
+End Sub
+
+
+'-------------------------------------------------
+' Clear ETL Sheet
+'-------------------------------------------------
+Sub Clear_ETL_CommUnits()
+    Dim ws As Worksheet
+    Dim lastRow As Long
+    Set ws = ThisWorkbook.Sheets("ETL_CommUnits")
+
+    lastRow = ws.Cells(ws.Rows.Count, "A").End(xlUp).Row
+
+    If lastRow >= 3 Then
+        With ws.Rows("3:" & lastRow)
+            .ClearContents
+            .Interior.ColorIndex = xlNone
+        End With
+    End If
+
+    ws.Visible = xlSheetHidden
+End Sub
+

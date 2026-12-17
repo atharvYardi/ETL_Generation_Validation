@@ -1,0 +1,751 @@
+Attribute VB_Name = "Roommate"
+Option Explicit
+'========================================================
+' FULL ROOMMATE MACRO ? Pull Roommates (Exclude HOH)
+' Header names from Resident_Filter; search SOURCE for EXACT match only (nothing appended).
+' Cells: E22:F22=Property, N14:O14=Unit, P14=First, Q14=Last, S12=SSN, S18=Email, S19-S22=Phone1-4.
+' FILTER (source rows): Lease-level Occupancy Status='Current resident',
+'   Relationship (Household Status) NOT IN ('Head of household','HOH','Head').
+'========================================================
+Sub Pull_ResRoommates_Full_WithNames()
+    Dim wbSrc As Workbook
+    Dim wsSrc As Worksheet
+    Dim wsFilter As Worksheet
+    Dim wsDest As Worksheet
+    Dim srcPath As String, propCode As String
+    Dim headerRow As Long, unitCol As Long
+    Dim lastSrcRow As Long, dataRow As Long, outRow As Long
+    Dim copiedCount As Long
+    Dim allowUnhide As Boolean
+    Dim destHeaders As Object
+    Dim c As Long, cellText As String
+    ' Source column headers from Resident_Filter
+    Dim srcUnitHeader As String, srcFirstHeader As String, srcLastHeader As String
+    Dim srcUnitCol As Long, srcFirstCol As Long, srcLastCol As Long
+    Dim srcEmailCol As Long, srcMoveInCol As Long, srcRelationCol As Long
+    Dim srcPhone1Col As Long, srcPhone2Col As Long, srcPhone3Col As Long, srcPhone4Col As Long
+    Dim srcSSNCol As Long
+    ' Filter columns: Lease-level Occupancy Status
+    Dim srcOccupancyStatusCol As Long
+    ' Household Name ? used to match roommate to HOH (same household) for Ext_Ref_Tenant_Id
+    Dim srcHouseholdNameCol As Long
+    Dim moveHeaders As Variant, mh As Variant
+    Dim relHeaders As Variant, rh As Variant
+    ' Destination column indexes
+    Dim idxUnit As Long, idxProperty As Long
+    Dim idxLast As Long, idxFirst As Long, idxEmail As Long, idxMoveIn As Long
+    Dim idxRoommateOccupant As Long, idxOccupantType As Long
+    Dim idxSSN As Long
+    On Error GoTo ErrHandler
+    Application.ScreenUpdating = False
+    Application.EnableEvents = False
+    '--------------------------------------------
+    ' SET SHEETS
+    ' Flow: (1) Read column header NAME from Resident_Filter cell  (2) Search SOURCE file for that header  (3) Pull data into ETL
+    '--------------------------------------------
+    Set wsFilter = ThisWorkbook.Sheets("Resident_Filter")
+    Set wsDest = ThisWorkbook.Sheets("ETL_ResRoommates")
+    '--------------------------------------------
+    ' READ SOURCE PATH (C13 merged)
+    '--------------------------------------------
+    srcPath = CStr(Trim(wsFilter.Range("C13").MergeArea.Cells(1, 1).Text))
+    If srcPath = "" Or Dir(srcPath) = "" Then
+        MsgBox "Invalid or missing All Active Resident Report path.", vbCritical
+        GoTo CleanUp
+    End If
+    allowUnhide = True
+    '====================================
+    ' Validate Property Code (E22:F22 merged)
+    '====================================
+    propCode = Trim(wsFilter.Range("E22").MergeArea.Cells(1, 1).Value)
+    If propCode = "" Then
+        MsgBox "Missing Property Code (E22).", vbCritical
+        allowUnhide = False
+        GoTo CleanUp
+    End If
+    '--------------------------------------------
+    ' UNHIDE ONLY AFTER VALIDATION
+    '--------------------------------------------
+    If allowUnhide Then
+        wsDest.Visible = xlSheetVisible
+    End If
+    '--------------------------------------------
+    ' OPEN SOURCE FILE
+    '--------------------------------------------
+    Set wbSrc = Workbooks.Open(srcPath)
+    Set wsSrc = wbSrc.Sheets(1)
+    '--------------------------------------------
+    ' FIND TRUE HEADER ROW
+    '--------------------------------------------
+    Dim foundCell As Range
+    Set foundCell = wsSrc.Cells.Find("Household Member Name", LookIn:=xlValues, LookAt:=xlPart)
+    If foundCell Is Nothing Then
+        Set foundCell = wsSrc.Cells.Find("Relationship", LookIn:=xlValues, LookAt:=xlPart)
+    End If
+    If foundCell Is Nothing Then
+        MsgBox "Cannot find header row in source (looked for 'Household Member Name' or 'Relationship').", vbCritical
+        GoTo CleanUp
+    End If
+    headerRow = foundCell.Row
+    '--------------------------------------------
+    ' UNIT COLUMN ? from merged N14:O14
+    '--------------------------------------------
+    srcUnitHeader = CStr(Trim(wsFilter.Range("N14").MergeArea.Cells(1, 1).Value))
+    If srcUnitHeader = "" Then srcUnitHeader = "Apt#"
+    srcUnitCol = FindHeaderColumnSmartExact(wsSrc, srcUnitHeader, headerRow - 5, headerRow + 5)
+    If srcUnitCol = 0 Then srcUnitCol = FindHeaderColumnSmartExact(wsSrc, "Unit#", headerRow - 5, headerRow + 5)
+    If srcUnitCol = 0 Then srcUnitCol = FindHeaderColumnSmartExact(wsSrc, "Unit #", headerRow - 5, headerRow + 5)
+    If srcUnitCol = 0 Then srcUnitCol = FindHeaderColumnSmartExact(wsSrc, "Apt#", headerRow - 5, headerRow + 5)
+    If srcUnitCol = 0 Then srcUnitCol = FindHeaderColumnSmartExact(wsSrc, "Unit", headerRow - 5, headerRow + 5)
+    If srcUnitCol = 0 And Trim(wsFilter.Range("N15").MergeArea.Cells(1, 1).Value) <> "" Then
+        srcUnitCol = FindHeaderColumnSmartExact(wsSrc, CStr(Trim(wsFilter.Range("N15").MergeArea.Cells(1, 1).Value)), headerRow - 5, headerRow + 5)
+    End If
+    If srcUnitCol = 0 Then
+        MsgBox "Failed: Could not find Unit column (N14:O14 or Unit#/Apt#/Unit).", vbCritical
+        GoTo CleanUp
+    End If
+    '--------------------------------------------
+    ' FIRST NAME (P14) / LAST NAME (Q14)
+    '--------------------------------------------
+    srcFirstHeader = CStr(Trim(wsFilter.Range("P14").Value))
+    srcLastHeader = CStr(Trim(wsFilter.Range("Q14").Value))
+    If srcFirstHeader <> "" Then srcFirstCol = FindHeaderColumnSmartExact(wsSrc, srcFirstHeader, headerRow - 5, headerRow + 5)
+    If srcLastHeader <> "" Then srcLastCol = FindHeaderColumnSmartExact(wsSrc, srcLastHeader, headerRow - 5, headerRow + 5)
+    '--------------------------------------------
+    ' BUILD DESTINATION HEADER DICTIONARY
+    '--------------------------------------------
+    Set destHeaders = CreateObject("Scripting.Dictionary")
+    Dim lastDestCol As Long
+    lastDestCol = wsDest.Cells(2, wsDest.Columns.Count).End(xlToLeft).Column
+    For c = 1 To lastDestCol
+        cellText = LCase(Trim(wsDest.Cells(2, c).Text))
+        If cellText <> "" Then destHeaders(cellText) = c
+    Next c
+    idxUnit = destHeaders("unit_code")
+    If destHeaders.exists("property_code") Then idxProperty = destHeaders("property_code")
+    If destHeaders.exists("roommate_lastname") Then idxLast = destHeaders("roommate_lastname")
+    If destHeaders.exists("roommate_firstname") Then idxFirst = destHeaders("roommate_firstname")
+    If destHeaders.exists("roommate_email") Then idxEmail = destHeaders("roommate_email")
+    If destHeaders.exists("roommate_movein") Then idxMoveIn = destHeaders("roommate_movein")
+    If destHeaders.exists("roommate_occupant") Then idxRoommateOccupant = destHeaders("roommate_occupant")
+    If destHeaders.exists("occupant_type") Then idxOccupantType = destHeaders("occupant_type")
+    If destHeaders.exists("roommate_ssn") Then idxSSN = destHeaders("roommate_ssn")
+    '--------------------------------------------
+    ' ROOMMATE_EMAIL ? header name from cell S18 (Resident_Filter); then search source for that header
+    '--------------------------------------------
+    Dim srcEmailHeader As String
+    srcEmailHeader = CStr(Trim(wsFilter.Range("S18").MergeArea.Cells(1, 1).Value))
+    If srcEmailHeader <> "" Then srcEmailCol = FindHeaderColumnSmartExact(wsSrc, srcEmailHeader, headerRow - 5, headerRow + 5)
+    '--------------------------------------------
+    ' ROOMMATE_MOVEIN ? array: Move-in Date, Move-in, Move in (case insensitive); search source for that header
+    '--------------------------------------------
+    moveHeaders = Array("Move-in Date", "Move-in", "Move in", "Move In Date", "MoveIn")
+    For Each mh In moveHeaders
+        srcMoveInCol = FindHeaderColumnSmartExact(wsSrc, CStr(mh), headerRow - 5, headerRow + 5)
+        If srcMoveInCol > 0 Then Exit For
+    Next mh
+    '--------------------------------------------
+    ' RELATIONSHIP ? array: Relationship (Household Status), Relationship (case insensitive); search source
+    ' Used for: skip HOH rows; Roommate_Occupant (Adult/Minor); Occupant_Type
+    '--------------------------------------------
+    relHeaders = Array("Relationship (Household Status)", "Relationship", "Relationship to HOH", "Rel")
+    For Each rh In relHeaders
+        srcRelationCol = FindHeaderColumnSmartExact(wsSrc, CStr(rh), headerRow - 5, headerRow + 5)
+        If srcRelationCol > 0 Then Exit For
+    Next rh
+    '--------------------------------------------
+    ' HOUSEHOLD NAME ? match roommate to HOH (same Unit + Move-in + Household Name)
+    '--------------------------------------------
+    srcHouseholdNameCol = FindHeaderColumnSmartExact(wsSrc, "Household Name", 1, Application.WorksheetFunction.Max(headerRow + 20, 25))
+    If srcHouseholdNameCol = 0 Then srcHouseholdNameCol = FindHeaderColumnSmartPartial(wsSrc, "Household Name", 1, Application.WorksheetFunction.Max(headerRow + 20, 25))
+    '--------------------------------------------
+    ' FILTER: Lease-level Occupancy Status ? must be 'Current resident'
+    '--------------------------------------------
+    Dim filterSearchEndRow As Long
+    filterSearchEndRow = Application.WorksheetFunction.Max(headerRow + 20, 25)
+    Dim occupancyHeaders As Variant, oh As Variant
+    occupancyHeaders = Array("Lease-level Occupancy Status", "Lease-level Occupancy", "Occupancy Status", "Lease Occupancy Status")
+    For Each oh In occupancyHeaders
+        srcOccupancyStatusCol = FindHeaderColumnSmartExact(wsSrc, CStr(oh), 1, filterSearchEndRow)
+        If srcOccupancyStatusCol > 0 Then Exit For
+    Next oh
+    ' Fallback: partial match (handles different hyphen/dash or hidden chars in source)
+    If srcOccupancyStatusCol = 0 Then
+        srcOccupancyStatusCol = FindHeaderColumnSmartPartial(wsSrc, "Lease-level Occupancy Status", 1, filterSearchEndRow)
+    End If
+    If srcOccupancyStatusCol = 0 Then
+        srcOccupancyStatusCol = FindHeaderColumnSmartPartial(wsSrc, "Occupancy Status", 1, filterSearchEndRow)
+    End If
+    If srcOccupancyStatusCol = 0 Then
+        MsgBox "Could not find 'Lease-level Occupancy Status' column in source. Filter (Current resident) will not be applied.", vbExclamation
+    End If
+    '--------------------------------------------
+    ' ROOMMATE_PHONENUMBER1?4 ? header names from cells S19, S20, S21, S22; then search source
+    '--------------------------------------------
+    Dim phHeader As String
+    phHeader = CStr(Trim(wsFilter.Range("S19").Value))
+    If phHeader <> "" Then srcPhone1Col = FindHeaderColumnSmartExact(wsSrc, phHeader, headerRow - 5, headerRow + 5)
+    phHeader = CStr(Trim(wsFilter.Range("S20").Value))
+    If phHeader <> "" Then srcPhone2Col = FindHeaderColumnSmartExact(wsSrc, phHeader, headerRow - 5, headerRow + 5)
+    phHeader = CStr(Trim(wsFilter.Range("S21").Value))
+    If phHeader <> "" Then srcPhone3Col = FindHeaderColumnSmartExact(wsSrc, phHeader, headerRow - 5, headerRow + 5)
+    phHeader = CStr(Trim(wsFilter.Range("S22").Value))
+    If phHeader <> "" Then srcPhone4Col = FindHeaderColumnSmartExact(wsSrc, phHeader, headerRow - 5, headerRow + 5)
+    '--------------------------------------------
+    ' ROOMMATE_SSN ? header name from cell S12 (Resident_Filter); then search source
+    '--------------------------------------------
+    Dim srcSSNHeader As String
+    srcSSNHeader = CStr(Trim(wsFilter.Range("S12").MergeArea.Cells(1, 1).Value))
+    If srcSSNHeader <> "" Then srcSSNCol = FindHeaderColumnSmartExact(wsSrc, srcSSNHeader, headerRow - 5, headerRow + 5)
+    '=================================================
+    ' START PROCESSING DATA
+    '=================================================
+    wsDest.Rows("3:" & wsDest.Rows.Count).ClearContents
+    wsDest.Rows("3:" & wsDest.Rows.Count).Interior.ColorIndex = xlNone
+    wsDest.Range("C3:C" & wsDest.Rows.Count).NumberFormat = "@"
+    wsDest.Range("B3:B" & wsDest.Rows.Count).NumberFormat = "@"
+    wsDest.Range("F3:F" & wsDest.Rows.Count).NumberFormat = "@"
+    lastSrcRow = wsSrc.Cells(wsSrc.Rows.Count, srcUnitCol).End(xlUp).Row
+    outRow = 3
+    For dataRow = headerRow + 1 To lastSrcRow
+        Dim unitVal As String
+        unitVal = Trim(wsSrc.Cells(dataRow, srcUnitCol).Text)
+        If unitVal = "" Then GoTo NextRow
+        '==================================================
+        ' FILTER: Lease-level Occupancy Status must be 'Current resident'
+        '==================================================
+        If srcOccupancyStatusCol > 0 Then
+            If LCase(Trim(wsSrc.Cells(dataRow, srcOccupancyStatusCol).Text)) <> "current resident" Then
+                GoTo NextRow
+            End If
+        End If
+        '==================================================
+        ' SKIP HEAD OF HOUSEHOLD ? exact value only: "Head of household", "HOH", or "Head"
+        '==================================================
+        If srcRelationCol > 0 Then
+            Dim relationVal As String
+            relationVal = LCase(Trim(wsSrc.Cells(dataRow, srcRelationCol).Text))
+            If relationVal = "head of household" Or relationVal = "hoh" Or relationVal = "head" Then
+                GoTo NextRow
+            End If
+        End If
+        '******************** COPY DATA ********************
+        wsDest.Cells(outRow, idxUnit).NumberFormat = "@"
+        wsDest.Cells(outRow, idxUnit).Value = unitVal
+        ' Property_Code from E22:F22 merged (all rows)
+        If idxProperty > 0 Then
+            wsDest.Cells(outRow, idxProperty).NumberFormat = "@"
+            wsDest.Cells(outRow, idxProperty).Value = propCode
+        End If
+        '---- Roommate_FirstName (P14) / Roommate_LastName (Q14) ----
+        If srcFirstCol > 0 Or srcLastCol > 0 Then
+            Dim rawFirst As String, rawLast As String
+            rawFirst = ""
+            rawLast = ""
+            If srcFirstCol > 0 Then rawFirst = Trim(wsSrc.Cells(dataRow, srcFirstCol).Text)
+            If srcLastCol > 0 Then rawLast = Trim(wsSrc.Cells(dataRow, srcLastCol).Text)
+            ' If name is in "Last, First" format in one column, parse (use name column if P14/Q14 not found)
+            If rawFirst = "" And rawLast = "" And srcFirstCol > 0 Then
+                Dim rawName As String
+                rawName = Trim(wsSrc.Cells(dataRow, srcFirstCol).Text)
+                If InStr(1, rawName, ",", vbTextCompare) > 0 Then
+                    Dim parts As Variant
+                    parts = Split(rawName, ",", 2)
+                    rawLast = Trim(parts(0))
+                    rawFirst = Trim(parts(1))
+                Else
+                    Dim tokens() As String
+                    tokens = Split(rawName, " ")
+                    If UBound(tokens) >= 1 Then
+                        rawLast = Trim(tokens(UBound(tokens)))
+                        Dim n As Long, firstArr() As String
+                        ReDim firstArr(0 To UBound(tokens) - 1)
+                        For n = 0 To UBound(tokens) - 1
+                            firstArr(n) = tokens(n)
+                        Next n
+                        rawFirst = Trim(Join(firstArr, " "))
+                    Else
+                        rawFirst = rawName
+                    End If
+                End If
+            End If
+            If idxFirst > 0 Then wsDest.Cells(outRow, idxFirst).Value = rawFirst
+            If idxLast > 0 Then wsDest.Cells(outRow, idxLast).Value = rawLast
+        End If
+        '---- Roommate_Email (S18) ? blank if contains "none@" or "noemail@" ----
+        If srcEmailCol > 0 And idxEmail > 0 Then
+            Dim emailVal As String
+            emailVal = Trim(wsSrc.Cells(dataRow, srcEmailCol).Text)
+            If InStr(1, LCase(emailVal), "none@") > 0 Or InStr(1, LCase(emailVal), "noemail@") > 0 Then
+                wsDest.Cells(outRow, idxEmail).Value = ""
+            Else
+                wsDest.Cells(outRow, idxEmail).Value = emailVal
+            End If
+        End If
+        '---- Roommate_MoveIn ----
+        If srcMoveInCol > 0 And idxMoveIn > 0 Then
+            wsDest.Cells(outRow, idxMoveIn).Value = Trim(wsSrc.Cells(dataRow, srcMoveInCol).Text)
+        End If
+        '---- Roommate_SSN (S12) ----
+        If srcSSNCol > 0 And idxSSN > 0 Then
+            wsDest.Cells(outRow, idxSSN).NumberFormat = "@"
+            wsDest.Cells(outRow, idxSSN).Value = Trim(wsSrc.Cells(dataRow, srcSSNCol).Text)
+        End If
+        '=================================================
+        ' Roommate_Occupant ? from Relationship column: Adult=0, Minor/Dependent=-1, Spouse=0, else blank
+        '=================================================
+        If idxRoommateOccupant > 0 And srcRelationCol > 0 Then
+            Dim relValOcc As String
+            relValOcc = LCase(Trim(wsSrc.Cells(dataRow, srcRelationCol).Text))
+            If InStr(1, relValOcc, "adult", vbTextCompare) > 0 Then
+                wsDest.Cells(outRow, idxRoommateOccupant).Value = 0
+            ElseIf InStr(1, relValOcc, "minor", vbTextCompare) > 0 Or InStr(1, relValOcc, "dependent", vbTextCompare) > 0 Then
+                wsDest.Cells(outRow, idxRoommateOccupant).Value = -1
+            ElseIf relValOcc = "spouse" Then
+                wsDest.Cells(outRow, idxRoommateOccupant).Value = 0
+            Else
+                wsDest.Cells(outRow, idxRoommateOccupant).Value = ""
+            End If
+        End If
+        '=================================================
+        ' Occupant_Type ? from Relationship: Adult=1, Minor/Dependent=2, non-blank other=0, else blank
+        '=================================================
+        ' Occupant_Type: Adult or Spouse=1, Minor or Dependent=2, other non-blank=0, else blank
+        If idxOccupantType > 0 And srcRelationCol > 0 Then
+            Dim relValTyp As String
+            relValTyp = LCase(Trim(wsSrc.Cells(dataRow, srcRelationCol).Text))
+            If InStr(1, relValTyp, "adult", vbTextCompare) > 0 Or relValTyp = "spouse" Then
+                wsDest.Cells(outRow, idxOccupantType).Value = 1
+            ElseIf InStr(1, relValTyp, "minor", vbTextCompare) > 0 Or InStr(1, relValTyp, "dependent", vbTextCompare) > 0 Then
+                wsDest.Cells(outRow, idxOccupantType).Value = 2
+            ElseIf Trim(wsSrc.Cells(dataRow, srcRelationCol).Text) <> "" Then
+                wsDest.Cells(outRow, idxOccupantType).Value = 0
+            Else
+                wsDest.Cells(outRow, idxOccupantType).Value = ""
+            End If
+        End If
+        '=================================================
+        ' PHONE 1?4 ? strip to digits only, format as (XXX) XXX-XXXX
+        '=================================================
+        If srcPhone1Col > 0 And destHeaders.exists("roommate_phonenumber1") Then
+            wsDest.Cells(outRow, destHeaders("roommate_phonenumber1")).NumberFormat = "@"
+            wsDest.Cells(outRow, destHeaders("roommate_phonenumber1")).Value = FormatPhoneUS(Trim(wsSrc.Cells(dataRow, srcPhone1Col).Text))
+        End If
+        If srcPhone2Col > 0 And destHeaders.exists("roommate_phonenumber2") Then
+            wsDest.Cells(outRow, destHeaders("roommate_phonenumber2")).NumberFormat = "@"
+            wsDest.Cells(outRow, destHeaders("roommate_phonenumber2")).Value = FormatPhoneUS(Trim(wsSrc.Cells(dataRow, srcPhone2Col).Text))
+        End If
+        If srcPhone3Col > 0 And destHeaders.exists("roommate_phonenumber3") Then
+            wsDest.Cells(outRow, destHeaders("roommate_phonenumber3")).NumberFormat = "@"
+            wsDest.Cells(outRow, destHeaders("roommate_phonenumber3")).Value = FormatPhoneUS(Trim(wsSrc.Cells(dataRow, srcPhone3Col).Text))
+        End If
+        If srcPhone4Col > 0 And destHeaders.exists("roommate_phonenumber4") Then
+            wsDest.Cells(outRow, destHeaders("roommate_phonenumber4")).NumberFormat = "@"
+            wsDest.Cells(outRow, destHeaders("roommate_phonenumber4")).Value = FormatPhoneUS(Trim(wsSrc.Cells(dataRow, srcPhone4Col).Text))
+        End If
+        '=================================================
+        ' Ext_Ref_Tenant_Id = Unit + HOH_LastName + HOH_FirstName
+        ' Find HOH: same Unit AND same Move-in Date AND same Household Name; Relationship = HOH/Head/Head of household
+        ' HOH name from P14 (First) + Q14 (Last) columns
+        '=================================================
+        If destHeaders.exists("ext_ref_tenant_id") Then
+            Dim hohLast As String, hohFirst As String
+            Dim moveInVal As String, householdNameVal As String
+            Dim r2 As Long
+            hohLast = ""
+            hohFirst = ""
+            moveInVal = ""
+            householdNameVal = ""
+            If srcMoveInCol > 0 Then moveInVal = Trim(wsSrc.Cells(dataRow, srcMoveInCol).Text)
+            If srcHouseholdNameCol > 0 Then householdNameVal = Trim(wsSrc.Cells(dataRow, srcHouseholdNameCol).Text)
+            For r2 = headerRow + 1 To lastSrcRow
+                If Trim(wsSrc.Cells(r2, srcUnitCol).Text) <> unitVal Then GoTo NextHOHRow
+                If srcMoveInCol > 0 Then
+                    If Trim(wsSrc.Cells(r2, srcMoveInCol).Text) <> moveInVal Then GoTo NextHOHRow
+                End If
+                If srcHouseholdNameCol > 0 And householdNameVal <> "" Then
+                    If Trim(wsSrc.Cells(r2, srcHouseholdNameCol).Text) <> householdNameVal Then GoTo NextHOHRow
+                End If
+                If srcRelationCol > 0 Then
+                    Dim relHOH As String
+                    relHOH = LCase(Trim(wsSrc.Cells(r2, srcRelationCol).Text))
+                    If relHOH = "head of household" Or relHOH = "hoh" Or relHOH = "head" Then
+                        If srcLastCol > 0 Then hohLast = Trim(wsSrc.Cells(r2, srcLastCol).Text)
+                        If srcFirstCol > 0 Then hohFirst = Trim(wsSrc.Cells(r2, srcFirstCol).Text)
+                        Exit For
+                    End If
+                End If
+NextHOHRow:
+            Next r2
+            If hohLast <> "" Or hohFirst <> "" Then
+                Dim extRefVal As String
+                extRefVal = Common.StripToAlphanumeric(unitVal & hohLast & Replace(hohFirst, " ", ""))
+                wsDest.Cells(outRow, destHeaders("ext_ref_tenant_id")).NumberFormat = "@"
+                wsDest.Cells(outRow, destHeaders("ext_ref_tenant_id")).Value = extRefVal
+            Else
+                wsDest.Cells(outRow, destHeaders("ext_ref_tenant_id")).Value = ""
+            End If
+        End If
+        '=================================================
+        ' If same number appears in more than one phone column, highlight both
+        '=================================================
+        Dim phoneCols(1 To 4) As Long
+        Dim d1 As String, d2 As String, d3 As String, d4 As String
+        Dim pc As Long, p1 As Long, p2 As Long
+        phoneCols(1) = 0: phoneCols(2) = 0: phoneCols(3) = 0: phoneCols(4) = 0
+        If destHeaders.exists("roommate_phonenumber1") Then phoneCols(1) = destHeaders("roommate_phonenumber1")
+        If destHeaders.exists("roommate_phonenumber2") Then phoneCols(2) = destHeaders("roommate_phonenumber2")
+        If destHeaders.exists("roommate_phonenumber3") Then phoneCols(3) = destHeaders("roommate_phonenumber3")
+        If destHeaders.exists("roommate_phonenumber4") Then phoneCols(4) = destHeaders("roommate_phonenumber4")
+        If phoneCols(1) > 0 Then d1 = PhoneDigitsOnly(CStr(wsDest.Cells(outRow, phoneCols(1)).Value)) Else d1 = ""
+        If phoneCols(2) > 0 Then d2 = PhoneDigitsOnly(CStr(wsDest.Cells(outRow, phoneCols(2)).Value)) Else d2 = ""
+        If phoneCols(3) > 0 Then d3 = PhoneDigitsOnly(CStr(wsDest.Cells(outRow, phoneCols(3)).Value)) Else d3 = ""
+        If phoneCols(4) > 0 Then d4 = PhoneDigitsOnly(CStr(wsDest.Cells(outRow, phoneCols(4)).Value)) Else d4 = ""
+        If d1 <> "" And d1 = d2 And phoneCols(1) > 0 And phoneCols(2) > 0 Then wsDest.Cells(outRow, phoneCols(1)).Interior.Color = RGB(255, 223, 100): wsDest.Cells(outRow, phoneCols(2)).Interior.Color = RGB(255, 223, 100)
+        If d1 <> "" And d1 = d3 And phoneCols(1) > 0 And phoneCols(3) > 0 Then wsDest.Cells(outRow, phoneCols(1)).Interior.Color = RGB(255, 223, 100): wsDest.Cells(outRow, phoneCols(3)).Interior.Color = RGB(255, 223, 100)
+        If d1 <> "" And d1 = d4 And phoneCols(1) > 0 And phoneCols(4) > 0 Then wsDest.Cells(outRow, phoneCols(1)).Interior.Color = RGB(255, 223, 100): wsDest.Cells(outRow, phoneCols(4)).Interior.Color = RGB(255, 223, 100)
+        If d2 <> "" And d2 = d3 And phoneCols(2) > 0 And phoneCols(3) > 0 Then wsDest.Cells(outRow, phoneCols(2)).Interior.Color = RGB(255, 223, 100): wsDest.Cells(outRow, phoneCols(3)).Interior.Color = RGB(255, 223, 100)
+        If d2 <> "" And d2 = d4 And phoneCols(2) > 0 And phoneCols(4) > 0 Then wsDest.Cells(outRow, phoneCols(2)).Interior.Color = RGB(255, 223, 100): wsDest.Cells(outRow, phoneCols(4)).Interior.Color = RGB(255, 223, 100)
+        If d3 <> "" And d3 = d4 And phoneCols(3) > 0 And phoneCols(4) > 0 Then wsDest.Cells(outRow, phoneCols(3)).Interior.Color = RGB(255, 223, 100): wsDest.Cells(outRow, phoneCols(4)).Interior.Color = RGB(255, 223, 100)
+        outRow = outRow + 1
+        copiedCount = copiedCount + 1
+NextRow:
+    Next dataRow
+    ' --------- Fill Ext_Ref_Roommate_Id sequential IDs ----------
+    If Not destHeaders Is Nothing Then
+        If destHeaders.exists("ext_ref_roommate_id") Then
+            Dim idxExtRoommate As Long, idxPropCode As Long, lastDestRow As Long
+            Dim seqId As Long, rFill As Long
+            Dim lastCellDest As Range
+            idxExtRoommate = destHeaders("ext_ref_roommate_id")
+            idxPropCode = IIf(destHeaders.exists("property_code"), destHeaders("property_code"), 0)
+            On Error Resume Next
+            Set lastCellDest = wsDest.Cells.Find("*", SearchOrder:=xlByRows, SearchDirection:=xlPrevious)
+            On Error GoTo 0
+            If Not lastCellDest Is Nothing Then lastDestRow = lastCellDest.Row Else lastDestRow = 2
+            seqId = 1
+            For rFill = 3 To lastDestRow
+                If idxPropCode > 0 Then
+                    If Trim(CStr(wsDest.Cells(rFill, idxPropCode).Value)) <> "" Then
+                        wsDest.Cells(rFill, idxExtRoommate).NumberFormat = "@"
+                        wsDest.Cells(rFill, idxExtRoommate).Value = seqId
+                        seqId = seqId + 1
+                    Else
+                        wsDest.Cells(rFill, idxExtRoommate).Value = ""
+                    End If
+                Else
+                    Dim idxUnitFallback As Long
+                    idxUnitFallback = IIf(destHeaders.exists("unit_code"), destHeaders("unit_code"), 0)
+                    If idxUnitFallback > 0 And Trim(CStr(wsDest.Cells(rFill, idxUnitFallback).Value)) <> "" Then
+                        wsDest.Cells(rFill, idxExtRoommate).NumberFormat = "@"
+                        wsDest.Cells(rFill, idxExtRoommate).Value = seqId
+                        seqId = seqId + 1
+                    Else
+                        wsDest.Cells(rFill, idxExtRoommate).Value = ""
+                    End If
+                End If
+            Next rFill
+        End If
+    End If
+    ' --------- Highlight duplicate rows (Unit_Code + Roommate_LastName + Roommate_FirstName) ----------
+    Dim lastDataRow As Long, dupKey As String, dupDict As Object, rDup As Long
+    Dim vUnit As String, vLast As String, vFirst As String, dupColLast As Long, dupColFirst As Long
+    ' Use last row from sheet (unit column) and from outRow, whichever is larger, so we don't miss rows
+    lastDataRow = outRow - 1
+    If idxUnit > 0 Then
+        Dim lastRowFromSheet As Long
+        lastRowFromSheet = wsDest.Cells(wsDest.Rows.Count, idxUnit).End(xlUp).Row
+        If lastRowFromSheet > lastDataRow Then lastDataRow = lastRowFromSheet
+    End If
+    ' Resolve column indexes for last/first (support alternate header names)
+    dupColLast = idxLast
+    If dupColLast = 0 And destHeaders.exists("roommate_last_name") Then dupColLast = destHeaders("roommate_last_name")
+    dupColFirst = idxFirst
+    If dupColFirst = 0 And destHeaders.exists("roommate_first_name") Then dupColFirst = destHeaders("roommate_first_name")
+    If lastDataRow >= 3 And Not destHeaders Is Nothing And idxUnit > 0 Then
+        Set dupDict = CreateObject("Scripting.Dictionary")
+        For rDup = 3 To lastDataRow
+            vUnit = Trim(CStr(wsDest.Cells(rDup, idxUnit).Value2))
+            vLast = IIf(dupColLast > 0, Trim(CStr(wsDest.Cells(rDup, dupColLast).Value2)), "")
+            vFirst = IIf(dupColFirst > 0, Trim(CStr(wsDest.Cells(rDup, dupColFirst).Value2)), "")
+            dupKey = vUnit & "|" & vLast & "|" & vFirst
+            If dupDict.exists(dupKey) Then dupDict(dupKey) = dupDict(dupKey) + 1 Else dupDict.Add dupKey, 1
+        Next rDup
+        For rDup = 3 To lastDataRow
+            vUnit = Trim(CStr(wsDest.Cells(rDup, idxUnit).Value2))
+            vLast = IIf(dupColLast > 0, Trim(CStr(wsDest.Cells(rDup, dupColLast).Value2)), "")
+            vFirst = IIf(dupColFirst > 0, Trim(CStr(wsDest.Cells(rDup, dupColFirst).Value2)), "")
+            dupKey = vUnit & "|" & vLast & "|" & vFirst
+            If dupDict.exists(dupKey) And dupDict(dupKey) > 1 Then
+                If idxProperty > 0 Then
+                    wsDest.Cells(rDup, idxProperty).Interior.Color = RGB(255, 223, 100)
+                End If
+            End If
+        Next rDup
+    End If
+    MsgBox "ResRoommates ETL populated successfully.", vbInformation
+CleanUp:
+    On Error Resume Next
+    If Not wbSrc Is Nothing Then wbSrc.Close False
+    Application.ScreenUpdating = True
+    Application.EnableEvents = True
+    Exit Sub
+ErrHandler:
+    MsgBox "Error " & Err.Number & vbCrLf & Err.Description, vbCritical
+    Resume CleanUp
+End Sub
+'===========================================================
+' Normalize header for match: trim, collapse dashes to hyphen, remove spaces/slashes, UCase
+' (Handles en-dash/em-dash so "Lease?level" matches "Lease-level".)
+'===========================================================
+Function NormalizeHeaderForMatch(s As String) As String
+    Dim t As String
+    t = CleanString(s)
+    t = Replace(t, Chr(150), "-")   ' en-dash (Windows-1252)
+    t = Replace(t, Chr(151), "-")   ' em-dash (Windows-1252)
+    On Error Resume Next
+    t = Replace(t, ChrW(8211), "-") ' Unicode en-dash
+    t = Replace(t, ChrW(8212), "-") ' Unicode em-dash
+    On Error GoTo 0
+    t = Replace(Replace(t, " ", ""), "/", "")
+    NormalizeHeaderForMatch = UCase(t)
+End Function
+'===========================================================
+' SMART EXACT HEADER MATCH
+'===========================================================
+Function FindHeaderColumnSmartExact(ws As Worksheet, headerName As String, _
+                                    Optional rowStart As Long = 1, Optional rowEnd As Long = 20) As Long
+    Dim r As Long, c As Long, lastCol As Long
+    Dim textVal As String, nextVal As String, combined As String, cellNorm As String
+    Dim headerNorm As String
+    headerNorm = NormalizeHeaderForMatch(headerName)
+    For r = rowStart To rowEnd
+        If r < 1 Then GoTo NextR
+        lastCol = ws.Cells(r, ws.Columns.Count).End(xlToLeft).Column
+        For c = 1 To lastCol
+            If ws.Cells(r, c).MergeCells Then
+                textVal = ws.Cells(r, c).MergeArea.Cells(1, 1).Text
+            Else
+                textVal = ws.Cells(r, c).Text
+            End If
+            nextVal = ws.Cells(r + 1, c).Text
+            textVal = CleanString(textVal)
+            nextVal = CleanString(nextVal)
+            cellNorm = NormalizeHeaderForMatch(textVal)
+            combined = NormalizeHeaderForMatch(textVal & nextVal)
+            ' Match if cell alone equals header (e.g. "Unit#") or cell+next equals header (merged/stacked headers)
+            If cellNorm = headerNorm Or combined = headerNorm Then
+                FindHeaderColumnSmartExact = c
+                Exit Function
+            End If
+        Next c
+NextR:
+    Next r
+    FindHeaderColumnSmartExact = 0
+End Function
+'===========================================================
+' Partial header match
+'===========================================================
+Function FindHeaderColumnSmartPartial(ws As Worksheet, headerName As String, _
+                                      Optional rowStart As Long = 1, Optional rowEnd As Long = 20) As Long
+    Dim r As Long, c As Long, lastCol As Long
+    Dim textVal As String, nextVal As String, combined As String
+    Dim headerClean As String
+    headerClean = LCase(CleanString(headerName))
+    For r = rowStart To rowEnd
+        If r < 1 Then GoTo NextR
+        lastCol = ws.Cells(r, ws.Columns.Count).End(xlToLeft).Column
+        For c = 1 To lastCol
+            If ws.Cells(r, c).MergeCells Then
+                textVal = CleanString(ws.Cells(r, c).MergeArea.Cells(1, 1).Text)
+            Else
+                textVal = CleanString(ws.Cells(r, c).Text)
+            End If
+            nextVal = CleanString(ws.Cells(r + 1, c).Text)
+            combined = LCase(textVal & " " & nextVal)
+            If InStr(combined, headerClean) > 0 Then
+                FindHeaderColumnSmartPartial = c
+                Exit Function
+            End If
+        Next c
+NextR:
+    Next r
+    FindHeaderColumnSmartPartial = 0
+End Function
+Function CleanString(v As Variant) As String
+    If IsError(v) Or IsNull(v) Or IsEmpty(v) Then
+        CleanString = ""
+    Else
+        Dim s As String
+        s = CStr(v)
+        s = Replace(s, Chr(160), " ")
+        s = Replace(s, vbCr, " ")
+        s = Replace(s, vbLf, " ")
+        s = Replace(s, vbTab, " ")
+        s = Application.WorksheetFunction.Trim(s)
+        CleanString = s
+    End If
+End Function
+'===========================================================
+' Strip all non-digits from phone string, then format as (XXX) XXX-XXXX
+'===========================================================
+Function FormatPhoneUS(ByVal rawPhone As String) As String
+    Dim digits As String
+    Dim i As Long
+    Dim c As String
+    digits = ""
+    rawPhone = Trim(CStr(rawPhone))
+    For i = 1 To Len(rawPhone)
+        c = Mid(rawPhone, i, 1)
+        If c >= "0" And c <= "9" Then digits = digits & c
+    Next i
+    If Len(digits) = 10 Then
+        FormatPhoneUS = "(" & Left(digits, 3) & ") " & Mid(digits, 4, 3) & "-" & Right(digits, 4)
+    ElseIf Len(digits) = 11 And Left(digits, 1) = "1" Then
+        digits = Right(digits, 10)
+        FormatPhoneUS = "(" & Left(digits, 3) & ") " & Mid(digits, 4, 3) & "-" & Right(digits, 4)
+    ElseIf Len(digits) > 0 Then
+        FormatPhoneUS = digits
+    Else
+        FormatPhoneUS = ""
+    End If
+End Function
+' Return digits only from a phone string (for comparing two numbers)
+Function PhoneDigitsOnly(ByVal s As String) As String
+    Dim i As Long, c As String
+    PhoneDigitsOnly = ""
+    s = Trim(CStr(s))
+    For i = 1 To Len(s)
+        c = Mid(s, i, 1)
+        If c >= "0" And c <= "9" Then PhoneDigitsOnly = PhoneDigitsOnly & c
+    Next i
+End Function
+' Return only letters (A-Z, a-z) and digits (0-9); no spaces or special characters
+Function StripToAlphanumeric(ByVal s As String) As String
+    Dim i As Long, c As String
+    StripToAlphanumeric = ""
+    s = Trim(CStr(s))
+    For i = 1 To Len(s)
+        c = Mid(s, i, 1)
+        If (c >= "0" And c <= "9") Or (c >= "A" And c <= "Z") Or (c >= "a" And c <= "z") Then
+            StripToAlphanumeric = StripToAlphanumeric & c
+        End If
+    Next i
+End Function
+'===========================================================
+' Get source header from filter mapping table (Column S by Target in Column T)
+' filterMap: key = LCase(Target), value = Source header. Tries keys in order, returns first non-empty.
+'===========================================================
+Function GetSourceHeaderFromMap(filterMap As Object, ParamArray keys()) As String
+    Dim i As Long, k As String
+    GetSourceHeaderFromMap = ""
+    If filterMap Is Nothing Then Exit Function
+    For i = LBound(keys) To UBound(keys)
+        k = LCase(Trim(CStr(keys(i))))
+        If k <> "" And filterMap.exists(k) Then
+            GetSourceHeaderFromMap = Trim(CStr(filterMap(k)))
+            If GetSourceHeaderFromMap <> "" Then Exit Function
+        End If
+    Next i
+End Function
+'-------------------------------------------------
+' Macro: Generate ETL_ResRoommates CSV (Save outside the selected folder from C13)
+'-------------------------------------------------
+Sub Generate_ETL_ResRoommates_CSV_Direct()
+    On Error GoTo ErrHandler
+    Dim wbThis As Workbook
+    Dim wsMain As Worksheet
+    Dim wsComm As Worksheet
+    Dim folderPath As String
+    Dim parentPath As String
+    Dim xlsxFullPath As String
+    Dim propertyCode As String
+    Dim lastRow As Long
+    Dim lastCell As Range
+    Dim wasHidden As Boolean
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Set wbThis = ThisWorkbook
+    Set wsMain = wbThis.Sheets("Resident_Filter")
+    '--- Get property code and folder path ---
+    propertyCode = Trim(wsMain.Range("E22").Value)
+    folderPath = Trim(wsMain.Range("C13").MergeArea.Cells(1, 1).Value)
+    If folderPath = "" Then
+        MsgBox "Please provide a valid Active Resident Report path in C13.", vbCritical
+        GoTo CleanExit
+    End If
+    '--- Ensure folder path ends with "\" ---
+    If Right(folderPath, 1) <> "\" Then folderPath = folderPath & "\"
+    '--- Derive parent folder path (one level up) ---
+    If InStrRev(folderPath, "\") > 1 Then
+        parentPath = Left(folderPath, InStrRev(Left(folderPath, Len(folderPath) - 1), "\"))
+    Else
+        MsgBox "Unable to determine parent folder for export.", vbCritical
+        GoTo CleanExit
+    End If
+    '--- Reference ETL_ResRoommates sheet ---
+    On Error Resume Next
+    Set wsComm = wbThis.Sheets("ETL_ResRoommates")
+    On Error GoTo 0
+    If wsComm Is Nothing Then
+        MsgBox "ETL_ResRoommates sheet not found.", vbCritical
+        GoTo CleanExit
+    End If
+    '--- Remember if hidden ---
+    wasHidden = (wsComm.Visible <> xlSheetVisible)
+    wsComm.Visible = xlSheetVisible
+    '--- Check for data ---
+    Set lastCell = wsComm.Cells.Find("*", SearchOrder:=xlByRows, SearchDirection:=xlPrevious)
+    If lastCell Is Nothing Or lastCell.Row < 3 Then
+        MsgBox "No data to export for ETL Object Roommates.", vbExclamation
+        GoTo RestoreVisibility
+    End If
+    lastRow = lastCell.Row
+    '--- Create temporary workbook ---
+    Dim wbTemp As Workbook, wsTemp As Worksheet
+    Set wbTemp = Workbooks.Add
+    Set wsTemp = wbTemp.Sheets(1)
+    '--- Copy title + headers ---
+    wsComm.Rows("1:2").Copy wsTemp.Rows(1)
+    '--- Copy data ---
+    wsComm.Rows("3:" & lastRow).Copy wsTemp.Rows(3)
+    '--- Remove formatting ---
+    With wsTemp.Rows("1:" & wsTemp.Rows.Count)
+        .Interior.ColorIndex = xlNone
+        .Font.ColorIndex = xlAutomatic
+    End With
+    '--- Build Excel file name OUTSIDE folder ---
+    xlsxFullPath = parentPath & "ETL_ResRoommates_" & propertyCode & ".xlsx"
+    '--- Delete old file if exists ---
+    If Dir(xlsxFullPath) <> "" Then Kill xlsxFullPath
+    '--- Save as Excel ---
+    wbTemp.SaveAs fileName:=xlsxFullPath, FileFormat:=xlOpenXMLWorkbook, CreateBackup:=False
+    wbTemp.Close SaveChanges:=False
+    MsgBox "ETL_ResRoommates Excel file generated successfully outside the folder:" & vbCrLf & xlsxFullPath, vbInformation
+RestoreVisibility:
+    If wasHidden Then wsComm.Visible = xlSheetVeryHidden
+CleanExit:
+    Application.DisplayAlerts = True
+    Application.ScreenUpdating = True
+    Exit Sub
+ErrHandler:
+    MsgBox "Error: " & Err.Description, vbCritical
+    Resume RestoreVisibility
+End Sub
+'===========================================================
+' CLEAR TEMPLATE + HIDE SHEET
+'===========================================================
+Sub Clear_ETL_ResRoommates()
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets("ETL_ResRoommates")
+    ' Clear all data below header row
+    ws.Rows("3:" & ws.Rows.Count).ClearContents
+    ' Pre-format key columns as text to prevent future date conversion
+    Dim lastRow As Long
+    lastRow = 1000  ' Format a reasonable range
+    ws.Range("C3:C" & lastRow).NumberFormat = "@"  ' Unit_Code
+    ws.Range("B3:B" & lastRow).NumberFormat = "@"  ' Property_Code
+    ws.Range("F3:F" & lastRow).NumberFormat = "@"  ' Ext_Ref_Tenant_Id
+    ' Hide the sheet
+    ws.Visible = xlSheetHidden
+End Sub

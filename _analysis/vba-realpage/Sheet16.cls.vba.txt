@@ -1,0 +1,90 @@
+Attribute VB_Name = "Sheet16"
+Attribute VB_Base = "0{00020820-0000-0000-C000-000000000046}"
+Attribute VB_GlobalNameSpace = False
+Attribute VB_Creatable = False
+Attribute VB_PredeclaredId = True
+Attribute VB_Exposed = True
+Attribute VB_TemplateDerived = False
+Attribute VB_Customizable = True
+Private Sub Worksheet_Change(ByVal Target As Range)
+    Dim wsETL As Worksheet
+    Dim colName As String
+    Dim colNum As Long
+    Dim requiredField As Boolean
+    Dim maxLen As Long
+
+    On Error GoTo ExitHandler
+    Application.EnableEvents = False
+
+    Set wsETL = ThisWorkbook.Worksheets("ETL_CommProp")
+
+    ' Only validate rows 3+
+    If Target.Row < 3 Then GoTo ExitHandler
+
+    '------------------------------------------
+    ' MISSING FIELD VALIDATION (Dynamic Columns)
+    '------------------------------------------
+    requiredField = True
+
+    Select Case True
+
+        Case Target.Column = Common.FindHeaderColumn(wsETL, "Property_Code", 2)
+            colName = "Property_Code"
+
+        Case Else
+            requiredField = False
+
+    End Select
+
+
+    ' Not one of the required fields? Exit.
+    If Not requiredField Then GoTo ExitHandler
+
+
+    '------------------------------------------
+    ' VALIDATE FIELD CONTENT
+    '------------------------------------------
+    If Trim(CStr(Target.Value)) = "" Then
+        ' Missing field ? highlight yellow & log
+        Target.Interior.Color = vbYellow
+        LogError wsETL.name, colName, Target.Row, colName & " is missing."
+    Else
+        ' Value present ? clear highlight & clear error
+        Target.Interior.ColorIndex = xlNone
+        ClearSpecificError wsETL.name, colName, Target.Row
+    End If
+    
+    '------------------------------------------
+    ' CHARACTER LENGTH VALIDATION
+    '------------------------------------------
+    maxLen = GetMaxLength(colName)
+    If Trim(CStr(Target.Value)) = "" Then GoTo ExitHandler
+
+    If maxLen > 0 Then
+        If Len(CStr(Target.Value)) > maxLen Then
+            Target.Interior.Color = RGB(255, 165, 0) 'vbRed
+            LogError wsETL.name, colName, Target.Row, _
+                colName & " exceeds max length of " & maxLen & "."
+        Else
+            ' Valid length
+            Target.Interior.ColorIndex = xlNone
+            ClearSpecificError wsETL.name, colName, Target.Row
+        End If
+    End If
+
+ExitHandler:
+    Application.EnableEvents = True
+End Sub
+
+Private Function GetMaxLength(fieldName As String) As Long
+    Select Case fieldName
+        Case "Property_Code": GetMaxLength = 8
+        Case Else: GetMaxLength = 0  ' No limit
+    End Select
+End Function
+
+
+
+
+
+

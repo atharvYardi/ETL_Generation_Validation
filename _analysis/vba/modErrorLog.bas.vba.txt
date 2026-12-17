@@ -1,0 +1,123 @@
+Attribute VB_Name = "modErrorLog"
+Option Explicit
+
+Public Sub LogError(sheetName As String, colName As String, rowNum As Long, errorMsg As String)
+    Dim wsLog As Worksheet
+    Dim wsData As Worksheet
+    Dim logRow As Long
+    Dim linkLocation As String
+    Dim cellList As Variant, i As Long, combined As String
+    Dim colNum As Long, colLetter As String
+
+    ' Get the logging sheet
+    On Error Resume Next
+    Set wsLog = ThisWorkbook.Sheets("Error_Tracking")
+    On Error GoTo 0
+    
+    If wsLog Is Nothing Then
+        MsgBox "Error_Tracking sheet not found!", vbCritical
+        Exit Sub
+    End If
+    
+    Set wsData = ThisWorkbook.Sheets(sheetName)
+
+    ' Find next row
+    logRow = wsLog.Cells(wsLog.Rows.Count, "A").End(xlUp).Row + 1
+
+    ' Write the log entry
+    wsLog.Cells(logRow, 1).Value = sheetName
+    wsLog.Cells(logRow, 2).Value = colName
+    wsLog.Cells(logRow, 3).Value = rowNum
+    'wsLog.Cells(logRow, 4).value = errorMsg
+    
+    ' Build subaddress (supports "B / C" or "Column1 / Column2")
+    cellList = Split(colName, "/")
+    combined = ""
+
+    For i = LBound(cellList) To UBound(cellList)
+        ' Find the real column number based on header
+        colNum = Common.FindHeaderColumn(wsData, CleanTrim(cellList(i)), 2)
+        If colNum > 0 Then
+            ' Convert column number to letter
+            colLetter = GetColumnLetter(colNum)
+            combined = combined & colLetter & rowNum & ","
+        End If
+    Next i
+
+    combined = Left(combined, Len(combined) - 1)  ' remove trailing comma
+    ' Replace comma with colon to make Excel accept the range
+    combined = Replace(combined, ",", ":")
+
+    linkLocation = "'" & sheetName & "'!" & combined
+    Debug.Print linkLocation
+
+    wsLog.Hyperlinks.Add _
+        Anchor:=wsLog.Cells(logRow, 4), _
+        Address:="", _
+        SubAddress:=linkLocation, _
+        TextToDisplay:=errorMsg
+    
+End Sub
+
+Public Sub ClearSpecificError(sheetName As String, colName As String, rowNum As Long)
+    Dim ws As Worksheet
+    Dim lastRow As Long
+    Dim i As Long
+
+    Set ws = ThisWorkbook.Sheets("Error_Tracking")
+
+    lastRow = ws.Cells(ws.Rows.Count, "A").End(xlUp).Row
+
+    For i = lastRow To 2 Step -1
+        If Trim(ws.Cells(i, 1).Value) = sheetName _
+           And Trim(ws.Cells(i, 2).Value) = colName _
+           And CLng(ws.Cells(i, 3).Value) = rowNum Then
+            ws.Rows(i).Delete
+        End If
+    Next i
+End Sub
+
+Public Sub Clear_Error_Tracking(Optional ByVal sheetName As String = "")
+    Dim wsLog As Worksheet
+    Dim lastRow As Long
+    Dim i As Long
+
+    Set wsLog = ThisWorkbook.Sheets("Error_Tracking")
+
+    lastRow = wsLog.Cells(wsLog.Rows.Count, "A").End(xlUp).Row
+
+    '---------------------------------------------
+    ' If no sheet passed ? clear ALL LOGS (but keep header rows)
+    '---------------------------------------------
+    If sheetName = "" Then
+        If lastRow >= 2 Then
+            wsLog.Rows("2:" & lastRow).ClearContents
+        End If
+        Exit Sub
+    End If
+
+    '---------------------------------------------
+    ' Otherwise ? clear logs only for THIS sheet
+    '---------------------------------------------
+    For i = lastRow To 2 Step -1
+        If Trim(wsLog.Cells(i, 1).Value) = sheetName Then
+            wsLog.Rows(i).Delete
+        End If
+    Next i
+End Sub
+
+Function GetColumnLetter(colNum As Long) As String
+    Dim addr As String
+    addr = Cells(1, colNum).Address(False, False)  ' e.g. "C1"
+    addr = Replace(addr, "$", "")
+    
+    ' Strip digits
+    Do While addr Like "*[0-9]*"
+        addr = Left(addr, Len(addr) - 1)
+    Loop
+
+    GetColumnLetter = addr
+End Function
+
+
+

@@ -1,0 +1,173 @@
+@if (moduleDef(); as mod) {
+  <div class="yardi-module-page">
+    <header class="page-header page-header--flat page-top">
+      <div class="page-top-main">
+        <h1 class="page-title">{{ mod.label }} validation</h1>
+        <p class="page-subtitle page-sub">{{ moduleHint() }}</p>
+      </div>
+
+      <!-- Shared files: one line of badges -->
+      <div class="shared-line" role="group" aria-label="Shared files from Data Setup">
+        @for (row of sharedDocRows(); track row.id) {
+          <button
+            type="button"
+            class="shared-chip"
+            [class.shared-chip--missing]="!row.loaded && !row.optional"
+            [disabled]="!row.loaded"
+            [attr.title]="row.loaded ? 'View ' + (row.fileName ?? row.title) : row.title + (row.optional ? ' (optional, not loaded)' : ' is missing')"
+            (click)="viewSharedFile(row)"
+          >
+            <span class="shared-chip-icon" aria-hidden="true">
+              <app-icon [name]="row.loaded ? 'check' : row.optional ? 'clock' : 'alert-triangle'" [size]="11" [stroke]="3" />
+            </span>
+            {{ row.title }}
+          </button>
+        }
+        <a class="shared-manage-link" routerLink="/validation/data-setup">Manage files</a>
+      </div>
+    </header>
+
+    <div class="module-tabs-wrap">
+      <app-module-tabs [moduleId]="moduleId()" active="setup" />
+    </div>
+
+    <div class="page-body module-layout">
+      @if (uploadNotice(); as notice) {
+        <p class="upload-notice" role="status">{{ notice }}</p>
+      }
+
+      <div class="module-layout-main">
+        <!-- Property + progress strip -->
+        <section class="yardi-card property-strip" aria-label="Property and upload progress">
+          <div class="strip-seg">
+            <span class="strip-icon" aria-hidden="true"><app-icon name="building" [size]="20" /></span>
+            <div class="strip-text">
+              <span class="strip-label">Property</span>
+              @if (batch.properties().length > 0) {
+                <etl-select-menu
+                  class="strip-menu"
+                  label="Property"
+                  [options]="propertyOptions()"
+                  [value]="propertyId() ?? activeProperty()?.id ?? null"
+                  (valueChange)="onPropertyChange($event)"
+                />
+              } @else {
+                <span class="strip-value">—</span>
+              }
+            </div>
+          </div>
+
+          <div class="strip-seg strip-seg--divider">
+            <span class="strip-icon" aria-hidden="true"><app-icon name="file-spreadsheet" [size]="20" /></span>
+            <div class="strip-text">
+              <span class="strip-label">Reports uploaded</span>
+              <span class="strip-value">{{ reportStats().uploaded }} of {{ reportRows().length }}</span>
+            </div>
+          </div>
+
+          <span class="pill" [attr.data-tone]="canValidate() ? 'success' : 'warning'">
+            <app-icon [name]="canValidate() ? 'check-circle' : 'clock'" [size]="14" />
+            {{ canValidate() ? 'Ready for validation' : 'Waiting for reports' }}
+          </span>
+        </section>
+
+        <!-- Required reports -->
+        <section class="yardi-card reports-card" aria-label="Required reports">
+          <header class="reports-head">
+            <div class="reports-head-text">
+              <h2 class="reports-title">Upload reports</h2>
+              <p class="reports-sub">Drag files here or use Browse — same as Data Setup. Upload all required reports to enable validation.</p>
+            </div>
+            <div
+              class="reports-progress"
+              role="progressbar"
+              aria-label="Required reports uploaded"
+              aria-valuemin="0"
+              [attr.aria-valuemax]="requiredProgress().total"
+              [attr.aria-valuenow]="requiredProgress().loaded"
+            >
+              <span class="reports-progress-label">
+                <strong>{{ requiredProgress().loaded }}</strong> of {{ requiredProgress().total }} required
+              </span>
+              <span class="reports-progress-track">
+                <span
+                  class="reports-progress-fill"
+                  [class.reports-progress-fill--done]="requiredProgress().total > 0 && requiredProgress().loaded === requiredProgress().total"
+                  [style.width.%]="requiredProgress().total ? (requiredProgress().loaded / requiredProgress().total) * 100 : 0"
+                ></span>
+              </span>
+            </div>
+          </header>
+
+          <div class="dash-upload-grid">
+            @for (row of reportRows(); track row.slot.slotKey) {
+              <app-document-upload-panel
+                appearance="dashboard"
+                [label]="row.slot.label"
+                [description]="row.hint"
+                [required]="row.slot.required"
+                [allowFolder]="true"
+                [multiple]="true"
+                [fileName]="row.fileName"
+                [fileSizeLabel]="row.sizeLabel"
+                [hint]="row.loaded ? row.uploadedLabel : reportSlotEmptyHint(row.slot)"
+                accept=".xlsx,.xls,.xlsm,.csv"
+                (filesSelected)="onReportFiles(row.slot.slotKey, $event)"
+                (clear)="onClear(row.slot.slotKey)"
+              />
+            }
+          </div>
+
+          @if (batch.properties().length > 1) {
+            <p class="reports-tip">
+              <app-icon name="info" [size]="15" />
+              <span>
+                Several properties are loaded. Put each property code (for example <strong>b09</strong>) in the file name,
+                and files from a folder are matched to the right property automatically.
+              </span>
+            </p>
+          }
+        </section>
+
+        <footer class="validate-footer next-row" aria-label="Validation actions">
+          <span class="next-hint" role="status">
+            @if (validateBusy()) {
+              Running validation…
+            } @else if (moduleResult(); as result) {
+              {{ resultLabel() }} — last run {{ result.ranAt ? (result.ranAt | date: 'MMM d, h:mm a') : '' }}
+              ({{ result.passedChecks }} passed · {{ result.warningChecks }} warnings · {{ result.errorChecks }} errors)
+            } @else if (canValidate()) {
+              All required reports are uploaded. Continue to validate {{ mod.label | lowercase }}.
+            } @else if (!sharedReady()) {
+              Shared files are missing.
+              <a class="shared-manage-link" routerLink="/validation/data-setup">Go to Data Setup</a>
+            } @else {
+              Upload {{ requiredProgress().total - requiredProgress().loaded }} more required report(s) to enable validation.
+            }
+          </span>
+          <div class="validate-footer-buttons">
+            @if (moduleResult()) {
+              <a class="btn btn-outline" [routerLink]="['/validation/results', moduleId()]">
+                <app-icon name="file-search" [size]="16" />
+                View results
+              </a>
+            }
+            <button
+              type="button"
+              class="btn btn-primary next-btn"
+              [disabled]="validateBusy() || !canValidate()"
+              (click)="validateModule.emit()"
+            >
+              @if (validateBusy()) {
+                <span class="btn-spinner" aria-hidden="true"></span>
+              } @else {
+                <app-icon name="play" [size]="15" [stroke]="2.2" />
+              }
+              {{ validateBusy() ? 'Validating…' : 'Validate ' + mod.label }}
+            </button>
+          </div>
+        </footer>
+      </div>
+    </div>
+  </div>
+}

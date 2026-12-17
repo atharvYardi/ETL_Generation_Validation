@@ -1,0 +1,33 @@
+<nav class="primary-nav" aria-label="Project">
+  <p class="primary-nav-heading" aria-hidden="true">Project</p>
+  <ul class="primary-nav-list">
+    @for (item of items(); track item.id) {
+      <li>
+        @if (item.enabled) {
+          <a
+            class="primary-nav-link"
+            [class.primary-nav-link--active]="isActive(item)"
+            [routerLink]="item.link"
+            [attr.aria-current]="isActive(item) ? 'page' : null"
+            [title]="item.hint"
+          >
+            <app-icon class="primary-nav-icon" [name]="item.icon" [size]="17" />
+            <span class="primary-nav-label">{{ item.label }}</span>
+            @if (item.id === 'data-setup') {
+              <span class="primary-nav-badge" [attr.data-state]="status.dataReady() ? 'ok' : 'warn'">
+                <app-icon [name]="status.dataReady() ? 'check' : 'alert-triangle'" [size]="11" [stroke]="3" />
+                {{ status.dataReady() ? 'Ready' : 'Required' }}
+              </span>
+            }
+          </a>
+        } @else {
+          <span class="primary-nav-link primary-nav-link--disabled" [title]="item.hint" aria-disabled="true">
+            <app-icon class="primary-nav-icon" [name]="item.icon" [size]="17" />
+            <span class="primary-nav-label">{{ item.label }}</span>
+            <span class="visually-hidden">(unavailable: {{ item.hint }})</span>
+          </span>
+        }
+      </li>
+    }
+  </ul>
+</nav>

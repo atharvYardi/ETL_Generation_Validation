@@ -1,0 +1,188 @@
+<div class="cm-shell">
+  <header class="cm-top-nav">
+    <div class="cm-top-nav-inner">
+      <div class="cm-brand-block">
+        <img class="cm-v-mark" src="assets/yardi-v-mark.svg" width="40" height="36" alt="Yardi Voyager" />
+        <span class="cm-brand">ETL Generation and Validation Tool</span>
+      </div>
+
+      <!-- Compliance Manager–style Tool menu: ETL Generation / ETL Validation, each with source flyout -->
+      <nav class="cm-primary-nav" aria-label="Tool" (click)="$event.stopPropagation()">
+        <div class="cm-nav-item cm-nav-dropdown" [class.cm-nav-dropdown--open]="toolOpen()">
+          <button
+            type="button"
+            class="cm-nav-link"
+            aria-haspopup="menu"
+            [attr.aria-expanded]="toolOpen()"
+            (click)="toggleToolMenu($event)"
+          >
+            Tool
+            <span class="cm-nav-caret" aria-hidden="true"></span>
+          </button>
+          @if (toolOpen()) {
+            <ul class="cm-nav-panel" role="menu" aria-label="Tool">
+              @for (t of tools; track t.id) {
+                <li
+                  role="none"
+                  class="cm-nav-panel-row"
+                  [class.cm-nav-panel-row--open]="toolFlyout() === t.id"
+                  (mouseenter)="toolFlyout.set(t.id)"
+                  (focusin)="toolFlyout.set(t.id)"
+                >
+                  <span
+                    class="cm-nav-panel-item cm-nav-panel-item--parent"
+                    [class.cm-nav-panel-item--on]="t.id === activeTool()"
+                    role="presentation"
+                  >
+                    <span class="cm-nav-panel-label">{{ t.label }}</span>
+                    <span class="cm-nav-flyout-caret" aria-hidden="true"></span>
+                  </span>
+                  <ul class="cm-nav-flyout" role="menu" [attr.aria-label]="t.label + ' ETL source'">
+                    @for (s of sourceSvc.sources; track s.id) {
+                      <li role="none">
+                        <button
+                          type="button"
+                          role="menuitemradio"
+                          class="cm-nav-panel-item"
+                          [class.cm-nav-panel-item--on]="isToolSourceActive(t.id, s.id)"
+                          [attr.aria-checked]="isToolSourceActive(t.id, s.id)"
+                          (click)="chooseToolAndSource(t.id, s.id)"
+                        >
+                          <span class="cm-nav-panel-label">{{ s.label }}</span>
+                        </button>
+                      </li>
+                    }
+                  </ul>
+                </li>
+              }
+            </ul>
+          }
+        </div>
+      </nav>
+
+      <div class="cm-top-tools">
+        @if (inValidation()) {
+          @defer {
+            <app-validation-header-controls />
+          }
+        }
+        <button
+          type="button"
+          class="cm-header-help-btn"
+          title="Help"
+          aria-label="Help"
+          aria-haspopup="dialog"
+          [attr.aria-expanded]="helpOpen()"
+          (click)="$event.stopPropagation(); openHelp()"
+        >
+          <span class="cm-header-help-icon" aria-hidden="true">?</span>
+        </button>
+        @if (!inValidation()) {
+          <a routerLink="/errors" class="cm-icon-btn" title="Error tracking" aria-label="Error tracking">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0" />
+            </svg>
+            @if (errorCount() > 0) {
+              <span class="cm-badge">{{ errorCount() > 999 ? '999+' : errorCount() }}</span>
+            }
+          </a>
+        }
+        <span class="cm-avatar" title="User">ET</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Path of the open page (Home / tool / page), like the Compliance Manager breadcrumb under the header -->
+  <nav class="cm-crumbs" aria-label="Breadcrumb">
+    @for (c of crumbs(); track $index; let last = $last) {
+      @if (!last && c.link) {
+        <a class="cm-crumb-link" [routerLink]="c.link">{{ c.label }}</a>
+      } @else {
+        <span [class.cm-crumb-current]="last" [attr.aria-current]="last ? 'page' : null">{{ c.label }}</span>
+      }
+      @if (!last) {
+        <span class="cm-crumb-sep" aria-hidden="true">/</span>
+      }
+    }
+  </nav>
+
+  <div class="cm-body-layout" [class.cm-fade-a]="fade() === 1" [class.cm-fade-b]="fade() === 2">
+    <nav class="shell-sidebar" [attr.aria-label]="inValidation() ? 'Validation' : 'ETL modules'">
+      @if (inValidation()) {
+        @defer {
+          <app-validation-sidebar />
+        } @placeholder {
+          <p class="shell-loading muted">Loading Validation…</p>
+        }
+      } @else {
+      @let _navDots = navDots();
+      <a class="shell-link shell-link--home" routerLink="/home" routerLinkActive="shell-link--active">
+        <app-icon class="shell-module-icon" name="home" [size]="17" />
+        <span class="shell-link-label">Dashboard</span>
+      </a>
+
+      @for (g of groups; track g.label) {
+        <button type="button" class="shell-group-toggle" [attr.aria-expanded]="isOpen(g.label)" [attr.aria-controls]="'nav-' + g.label" (click)="toggle(g.label)" [title]="isOpen(g.label) ? 'Hide ' + g.label : 'Show ' + g.label">
+          <app-icon class="shell-group-icon" [name]="g.icon" [size]="17" />
+          <span class="shell-group-text">{{ g.label }}</span>
+          <span class="shell-chevron" [class.open]="isOpen(g.label)" aria-hidden="true"></span>
+        </button>
+        @if (isOpen(g.label)) {
+          <ul class="shell-items" [id]="'nav-' + g.label">
+            @for (m of g.items; track m.id) {
+              <li>
+                <a class="shell-link" [routerLink]="['/modules', m.id]" routerLinkActive="shell-link--active">
+                  <app-icon class="shell-module-icon" [name]="iconFor(m.id)" [size]="17" />
+                  <span class="shell-link-label">{{ m.title }}</span>
+                  <span
+                    class="status-dot"
+                    [attr.data-state]="_navDots[m.id]"
+                    [attr.title]="navDotTitle(m.id, m.status === 'planned')"
+                    [attr.aria-label]="navDotTitle(m.id, m.status === 'planned')"
+                  ></span>
+                </a>
+              </li>
+            }
+          </ul>
+        }
+      }
+
+      <button type="button" class="shell-group-toggle" [attr.aria-expanded]="isOpen('Tools')" aria-controls="nav-Tools" (click)="toggle('Tools')" [title]="isOpen('Tools') ? 'Hide Mapping & Error' : 'Show Mapping & Error'">
+        <app-icon class="shell-group-icon" name="file-search" [size]="17" />
+        <span class="shell-group-text">Mapping &amp; Error</span>
+        <span class="shell-chevron" [class.open]="isOpen('Tools')" aria-hidden="true"></span>
+      </button>
+      @if (isOpen('Tools')) {
+      <ul class="shell-items" id="nav-Tools">
+        <li><a class="shell-link" routerLink="/coa-mapping" routerLinkActive="shell-link--active"><app-icon class="shell-module-icon" name="file-spreadsheet" [size]="17" /><span class="shell-link-label">COA Mapping</span></a></li>
+        <li><a class="shell-link" routerLink="/mappings" routerLinkActive="shell-link--active"><app-icon class="shell-module-icon" name="file-check" [size]="17" /><span class="shell-link-label">Source to Voyager Mapping</span></a></li>
+        <li><a class="shell-link" routerLink="/layout-mapping" routerLinkActive="shell-link--active"><app-icon class="shell-module-icon" name="layout-grid" [size]="17" /><span class="shell-link-label">Layout Mapping</span></a></li>
+        <li>
+          <a class="shell-link" routerLink="/errors" routerLinkActive="shell-link--active">
+            <app-icon class="shell-module-icon" name="alert-triangle" [size]="17" />
+            <span class="shell-link-label">Error Tracking</span>
+            @if (errorCount() > 0) {
+              <span class="shell-section-meta">{{ errorCount() }}</span>
+            }
+          </a>
+        </li>
+      </ul>
+      }
+
+      <ul class="shell-legend">
+        <li><span class="status-dot" data-state="pass" title="Generated, no errors" aria-hidden="true"></span> Generated, no errors</li>
+        <li><span class="status-dot" data-state="warning" title="Generated with errors" aria-hidden="true"></span> Generated with errors</li>
+        <li><span class="status-dot" data-state="error" title="Run failed" aria-hidden="true"></span> Run failed</li>
+      </ul>
+      }
+    </nav>
+
+    <main class="cm-main cafe-app" id="main-content">
+      <router-outlet />
+    </main>
+  </div>
+
+  @if (helpOpen()) {
+    <etl-help-dialog (closed)="helpOpen.set(false)" />
+  }
+</div>

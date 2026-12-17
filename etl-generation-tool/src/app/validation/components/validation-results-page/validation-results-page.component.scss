@@ -1,0 +1,263 @@
+:host {
+  display: block;
+  width: 100%;
+}
+
+.results-page {
+  width: 100%;
+  max-width: none;
+  box-sizing: border-box;
+  padding: 1.1rem var(--space-page-x) 1.5rem;
+}
+
+/* Title sits where it does on the Upload & validate tab (same top inset and gap above the tabs). */
+.results-page > .page-header {
+  padding-top: 0;
+  margin-bottom: 0.85rem;
+}
+
+.page-hero {
+  margin-bottom: 0.85rem;
+}
+
+/* Upload & validate / Results tabs under the page title */
+.module-tabs-wrap {
+  margin-bottom: 0.85rem;
+}
+
+.context-crumb {
+  margin: 0 0 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+
+  a {
+    color: var(--primary);
+    text-decoration: none;
+    font-weight: 600;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  .sep {
+    margin: 0 0.35rem;
+  }
+
+  .current {
+    color: var(--body-color);
+  }
+}
+
+.page-sub {
+  margin: 0.25rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.export-message {
+  margin: 0.5rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--success-text);
+  font-weight: 600;
+}
+
+.summary-title {
+  margin: 0 0 0.75rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.empty-hint {
+  margin: 0;
+  padding: 0.85rem 0 0.4rem;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+
+  .btn-link {
+    padding: 0 0.25rem;
+    vertical-align: baseline;
+  }
+}
+
+.status-pill {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.15rem 0.65rem;
+  border-radius: 999px;
+  background: var(--surface-muted);
+
+  &[data-status='pass'] {
+    background: var(--success-bg);
+    color: var(--success-text);
+  }
+
+  &[data-status='error'],
+  &[data-status='blocked'] {
+    background: var(--danger-bg);
+    color: var(--danger);
+  }
+
+  &[data-status='warning'] {
+    background: var(--warning-bg);
+    color: var(--warning-text);
+  }
+}
+
+.page-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.page-title {
+  margin: 0;
+  font-size: var(--font-size-page);
+  font-weight: 700;
+  color: var(--body-color);
+  letter-spacing: -0.01em;
+}
+
+@media (max-width: 768px) {
+  .results-page {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+}
+
+.batch-summary {
+  margin-bottom: 1rem;
+  padding: 1rem 1.15rem 0.75rem;
+}
+
+.batch-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--tab-border);
+
+  .summary-title {
+    margin: 0;
+  }
+}
+
+.batch-sub {
+  margin: 0.15rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+/* All / Pass / Warning / Error: rounded filter buttons with counts */
+.status-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--btn-secondary);
+  border-radius: var(--radius-btn);
+  background: var(--btn-secondary);
+  color: #000;
+  font: inherit;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-bold);
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+
+  &:hover {
+    background: var(--btn-secondary-hover);
+    border-color: var(--btn-secondary-hover);
+  }
+
+  .chip-count {
+    min-width: 1.35rem;
+    padding: 0 0.35rem;
+    border-radius: 999px;
+    background: #fff;
+    font-size: 0.6875rem;
+    line-height: 1.25rem;
+    text-align: center;
+  }
+
+  &.active {
+    background: var(--btn-primary);
+    border-color: var(--btn-primary);
+    color: #fff;
+
+    .chip-count {
+      color: var(--btn-primary);
+    }
+  }
+}
+
+/* one drop-down for the property, then the status and summary of the chosen one */
+.property-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 0.85rem;
+  padding: 0.85rem 0 0.4rem;
+  font-size: var(--font-size-body);
+}
+
+.pick-label {
+  color: var(--text-muted);
+  font-weight: var(--font-weight-bold);
+}
+
+.job-summary {
+  color: var(--text-muted);
+}
+
+.export-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.results-layout {
+  display: grid;
+  grid-template-columns: 255px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.results-main {
+  min-width: 0;
+}
+
+.callout {
+  padding: 1rem 1.125rem;
+  margin-bottom: 1rem;
+  font-size: 0.875rem;
+
+  &.info {
+    background: var(--nav-active-bg);
+    border: 1px solid rgba(8, 108, 203, 0.2);
+    margin-bottom: 1rem;
+  }
+
+  p {
+    margin: 0.35rem 0 0;
+    color: var(--text-muted);
+  }
+}
+
+@media (max-width: 768px) {
+  .results-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

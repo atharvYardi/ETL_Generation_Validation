@@ -1,0 +1,668 @@
+Attribute VB_Name = "Roommate"
+Option Explicit
+'========================================================
+' FULL ROOMMATE MACRO ? Pull Roommates (Exclude HOH)
+'========================================================
+Sub Pull_ResRoommates_Full_WithNames()
+    Dim wbSrc As Workbook
+    Dim wsSrc As Worksheet
+    Dim wsFilter As Worksheet
+    Dim wsDest As Worksheet
+    Dim srcPath As String, propCode As String
+    Dim headerRow As Long, unitCol As Long
+    Dim lastSrcRow As Long, dataRow As Long, outRow As Long
+    Dim copiedCount As Long
+    Dim allowUnhide As Boolean
+    Dim destHeaders As Object
+    Dim c As Long, cellText As String
+Dim ssnHeaders As Variant
+Dim sh As Variant
+Dim srcSSNCol As Long
+    ' Source mapping variables
+    Dim srcNameHeader As String, srcEmailHeader As String, srcPhoneHeader As String
+    Dim srcNameCol As Long, srcEmailCol As Long, srcMoveInCol As Long, srcDOBCol As Long
+    Dim srcPhoneCol As Long, srcRelationCol As Long
+    Dim moveHeaders As Variant, mh As Variant
+    Dim dobHeaders As Variant, dh As Variant
+    Dim relHeaders As Variant, rh As Variant
+    ' Destination column indexes
+    Dim idxUnit As Long, idxProperty As Long
+    Dim idxLast As Long, idxFirst As Long, idxEmail As Long, idxMoveIn As Long
+    Dim idxRoommateOccupant As Long, idxOccupantType As Long
+    Dim idxSSN  As Long
+    On Error GoTo ErrHandler
+    Application.ScreenUpdating = False
+    Application.EnableEvents = False
+    '--------------------------------------------
+    ' SET SHEETS
+    '--------------------------------------------
+    Set wsFilter = ThisWorkbook.Sheets("Resident_Filter")
+    Set wsDest = ThisWorkbook.Sheets("ETL_ResRoommates")
+    '--------------------------------------------
+    ' READ SOURCE PATH
+    '--------------------------------------------
+    srcPath = CStr(Trim(wsFilter.Range("C13").MergeArea.Cells(1, 1).Text))
+    If srcPath = "" Or Dir(srcPath) = "" Then
+        MsgBox "Invalid or missing All Active Resident Report path.", vbCritical
+        GoTo Cleanup
+    End If
+allowUnhide = True
+'====================================
+' Validate Property Code
+'====================================
+propCode = Trim(wsFilter.Range("E22").Value)
+If propCode = "" Then
+    MsgBox "Missing Property Code", vbCritical
+    allowUnhide = False
+    GoTo Cleanup
+End If
+    '--------------------------------------------
+    ' UNHIDE ONLY AFTER VALIDATION
+    '--------------------------------------------
+    If allowUnhide Then
+        wsDest.Visible = xlSheetVisible
+    End If
+    '--------------------------------------------
+    ' OPEN SOURCE FILE
+    '--------------------------------------------
+    Set wbSrc = Workbooks.Open(srcPath)
+    Set wsSrc = wbSrc.Sheets(1)
+    '--------------------------------------------
+    ' READ PROPERTY CODE
+    '--------------------------------------------
+    propCode = CStr(Trim(wsFilter.Range("E22").MergeArea.Cells(1, 1).Text))
+    '--------------------------------------------
+    ' FIND TRUE HEADER ROW
+    '--------------------------------------------
+    Dim foundCell As Range
+    Set foundCell = wsSrc.Cells.Find("Household Member Name", LookIn:=xlValues, LookAt:=xlPart)
+    If foundCell Is Nothing Then
+        MsgBox "Cannot find header 'Household Member Name' in source.", vbCritical
+        GoTo Cleanup
+    End If
+    headerRow = foundCell.Row
+    '--------------------------------------------
+    ' FIND UNIT COLUMN
+    '--------------------------------------------
+    unitCol = FindHeaderColumnSmartExact(wsSrc, CStr("Apt#"), headerRow - 1, headerRow + 1)
+    If unitCol = 0 Then unitCol = FindHeaderColumnSmartExact(wsSrc, CStr("Apt"), headerRow - 1, headerRow + 1)
+    If unitCol = 0 Then unitCol = FindHeaderColumnSmartExact(wsSrc, CStr("Unit"), headerRow - 1, headerRow + 1)
+    If unitCol = 0 Then
+        MsgBox "Failed: Could not find Apt/Unit column.", vbCritical
+        GoTo Cleanup
+    End If
+    '--------------------------------------------
+    ' BUILD DESTINATION HEADER DICTIONARY
+    '--------------------------------------------
+    Set destHeaders = CreateObject("Scripting.Dictionary")
+    Dim lastDestCol As Long
+    lastDestCol = wsDest.Cells(2, wsDest.Columns.Count).End(xlToLeft).Column
+    For c = 1 To lastDestCol
+        cellText = LCase(Trim(wsDest.Cells(2, c).Text))
+        If cellText <> "" Then destHeaders(cellText) = c
+    Next c
+    idxUnit = destHeaders("unit_code")
+    If destHeaders.Exists("property_code") Then idxProperty = destHeaders("property_code")
+    If destHeaders.Exists("roommate_lastname") Then idxLast = destHeaders("roommate_lastname")
+    If destHeaders.Exists("roommate_firstname") Then idxFirst = destHeaders("roommate_firstname")
+    If destHeaders.Exists("roommate_email") Then idxEmail = destHeaders("roommate_email")
+    If destHeaders.Exists("roommate_movein") Then idxMoveIn = destHeaders("roommate_movein")
+    If destHeaders.Exists("roommate_occupant") Then idxRoommateOccupant = destHeaders("roommate_occupant")
+    If destHeaders.Exists("occupant_type") Then idxOccupantType = destHeaders("occupant_type")
+    If destHeaders.Exists("roommate_ssn") Then idxSSN = destHeaders("roommate_ssn")
+    '=================================================
+    ' FIND SOURCE MAPPING COLUMNS
+    '=================================================
+    ' NAME
+    srcNameHeader = CStr(Trim(wsFilter.Range("S11").MergeArea.Cells(1, 1).Text))
+    srcNameCol = FindHeaderColumnSmartExact(wsSrc, CStr(srcNameHeader), headerRow - 5, headerRow + 5)
+    If srcNameCol = 0 Then srcNameCol = FindHeaderColumnSmartPartial(wsSrc, CStr(srcNameHeader), headerRow - 5, headerRow + 5)
+    ' EMAIL
+    srcEmailHeader = CStr(Trim(wsFilter.Range("S18").MergeArea.Cells(1, 1).Text))
+    If srcEmailHeader <> "" Then
+        srcEmailCol = FindHeaderColumnSmartExact(wsSrc, CStr(srcEmailHeader), headerRow - 5, headerRow + 5)
+        If srcEmailCol = 0 Then srcEmailCol = FindHeaderColumnSmartPartial(wsSrc, CStr(srcEmailHeader), headerRow - 5, headerRow + 5)
+    End If
+    ' MOVE-IN
+    moveHeaders = Array("Move In", "Move-In", "MoveIn", "Move In Date", "Move-In Date")
+    For Each mh In moveHeaders
+        srcMoveInCol = FindHeaderColumnSmartExact(wsSrc, CStr(mh), headerRow - 5, headerRow + 5)
+        If srcMoveInCol = 0 Then srcMoveInCol = FindHeaderColumnSmartPartial(wsSrc, CStr(mh), headerRow - 5, headerRow + 5)
+        If srcMoveInCol > 0 Then Exit For
+    Next mh
+    ' DOB
+    dobHeaders = Array("dob", "date of birth", "birth", "birth date")
+    For Each dh In dobHeaders
+        srcDOBCol = FindHeaderColumnSmartExact(wsSrc, CStr(dh), headerRow - 5, headerRow + 5)
+        If srcDOBCol = 0 Then srcDOBCol = FindHeaderColumnSmartPartial(wsSrc, CStr(dh), headerRow - 5, headerRow + 5)
+        If srcDOBCol > 0 Then Exit For
+    Next dh
+    ' RELATION (to exclude HOH)
+    relHeaders = Array("relation", "relationship", "rel", "relationship to hoh")
+    For Each rh In relHeaders
+        srcRelationCol = FindHeaderColumnSmartExact(wsSrc, CStr(rh), headerRow - 5, headerRow + 5)
+        If srcRelationCol = 0 Then srcRelationCol = FindHeaderColumnSmartPartial(wsSrc, CStr(rh), headerRow - 5, headerRow + 5)
+        If srcRelationCol > 0 Then Exit For
+    Next rh
+    ' PHONE
+    srcPhoneHeader = CStr(Trim(wsFilter.Range("S19").MergeArea.Cells(1, 1).Text))
+    If srcPhoneHeader <> "" Then
+        srcPhoneCol = FindHeaderColumnSmartExact(wsSrc, CStr(srcPhoneHeader), headerRow - 5, headerRow + 5)
+        If srcPhoneCol = 0 Then srcPhoneCol = FindHeaderColumnSmartPartial(wsSrc, CStr(srcPhoneHeader), headerRow - 5, headerRow + 5)
+    End If
+    ' SSN
+    ssnHeaders = Array("SSN", "Social Security Number", "Social Security #", "Soc Sec", "SSN #")
+For Each sh In ssnHeaders
+    srcSSNCol = FindHeaderColumnSmartExact(wsSrc, CStr(sh), headerRow - 5, headerRow + 5)
+    If srcSSNCol = 0 Then
+        srcSSNCol = FindHeaderColumnSmartPartial(wsSrc, CStr(sh), headerRow - 5, headerRow + 5)
+    End If
+    If srcSSNCol > 0 Then Exit For
+Next sh
+    '=================================================
+    ' START PROCESSING DATA
+    '=================================================
+    wsDest.Rows("3:" & wsDest.Rows.Count).ClearContents
+    wsDest.Rows("3:" & wsDest.Rows.Count).Interior.ColorIndex = xlNone
+    ' Pre-format columns as text to prevent date conversion
+    wsDest.Range("C3:C" & wsDest.Rows.Count).NumberFormat = "@"  ' Unit_Code
+    wsDest.Range("B3:B" & wsDest.Rows.Count).NumberFormat = "@"  ' Property_Code
+    wsDest.Range("F3:F" & wsDest.Rows.Count).NumberFormat = "@"  ' Ext_Ref_Tenant_Id
+    lastSrcRow = wsSrc.Cells(wsSrc.Rows.Count, unitCol).End(xlUp).Row
+    outRow = 3
+    For dataRow = headerRow + 1 To lastSrcRow
+        Dim unitVal As String
+        unitVal = Trim(wsSrc.Cells(dataRow, unitCol).Text)
+        If unitVal = "" Then GoTo NextRow
+        '==================================================
+        ' EXCLUDE HEAD OF HOUSEHOLD
+        '==================================================
+        If srcRelationCol > 0 Then
+            Dim relationVal As String
+            relationVal = LCase(Trim(wsSrc.Cells(dataRow, srcRelationCol).Text))
+            If (relationVal Like "*hoh*" Or _
+                relationVal Like "*head*" Or _
+                relationVal Like "*head of household*" Or _
+                relationVal Like "*h.o.h*") Then
+                GoTo NextRow  ' SKIP HOH
+            End If
+        End If
+        '******************** COPY DATA ********************
+        wsDest.Cells(outRow, idxUnit).NumberFormat = "@"
+        wsDest.Cells(outRow, idxUnit).Value = unitVal
+        If idxProperty > 0 Then
+            wsDest.Cells(outRow, idxProperty).NumberFormat = "@"
+            wsDest.Cells(outRow, idxProperty).Value = propCode
+        End If
+        '---- NAME ----
+        If srcNameCol > 0 Then
+            Dim rawName As String, lastName As String, firstName As String
+            rawName = Trim(wsSrc.Cells(dataRow, srcNameCol).Text)
+            lastName = ""
+            firstName = ""
+            If rawName <> "" Then
+                ' -------- CASE A: contains comma (Lastname, Firstname [Middle?]) --------
+                If InStr(1, rawName, ",", vbTextCompare) > 0 Then
+                    Dim parts As Variant
+                    parts = Split(rawName, ",", 2)          ' split into 2 parts only
+                    lastName = Trim(parts(0))
+                    Dim fnameBlock As String
+                    fnameBlock = Trim(parts(1))
+                    If fnameBlock <> "" Then
+                        Dim fTokens() As String
+                        fTokens = Split(fnameBlock, " ")
+                        Dim ftCount As Long
+                        ftCount = UBound(fTokens) - LBound(fTokens) + 1
+                        If ftCount >= 2 Then
+                            ' If last token is single character -> treat as middle initial and drop it
+                            Dim lastTok As String
+                            lastTok = Trim(fTokens(UBound(fTokens)))
+                            If Len(lastTok) = 1 Then
+                                ' join tokens except the last one
+                                Dim k As Long, keep() As String
+                                ReDim keep(0 To UBound(fTokens) - 1)
+                                For k = 0 To UBound(fTokens) - 1
+                                    keep(k) = fTokens(k)
+                                Next k
+                                firstName = Trim(Join(keep, " "))
+                            Else
+                                ' keep full firstname block
+                                firstName = fnameBlock
+                            End If
+                        Else
+                            ' only one token after comma -> that's firstname
+                            firstName = fnameBlock
+                        End If
+                    End If
+                Else
+                    ' -------- CASE B: no comma, fallback ----------
+                    Dim tokens() As String
+                    tokens = Split(rawName, " ")
+                    If UBound(tokens) >= 1 Then
+                        lastName = Trim(tokens(UBound(tokens)))
+                        If UBound(tokens) >= 1 Then
+                            Dim n As Long, firstArr() As String
+                            ReDim firstArr(0 To UBound(tokens) - 1)
+                            For n = 0 To UBound(tokens) - 1
+                                firstArr(n) = tokens(n)
+                            Next n
+                            firstName = Trim(Join(firstArr, " "))
+                        Else
+                            firstName = ""
+                        End If
+                    Else
+                        ' single token only
+                        lastName = rawName
+                        firstName = ""
+                    End If
+                End If
+            End If
+            If idxLast > 0 Then wsDest.Cells(outRow, idxLast).Value = lastName
+            If idxFirst > 0 Then wsDest.Cells(outRow, idxFirst).Value = firstName
+        End If
+        '---- EMAIL ----
+        If srcEmailCol > 0 And idxEmail > 0 Then
+            wsDest.Cells(outRow, idxEmail).Value = Trim(wsSrc.Cells(dataRow, srcEmailCol).Text)
+        End If
+        '---- MOVE-IN ----
+        If srcMoveInCol > 0 And idxMoveIn > 0 Then
+            wsDest.Cells(outRow, idxMoveIn).Value = Trim(wsSrc.Cells(dataRow, srcMoveInCol).Text)
+        End If
+        '---- SSN ----
+If srcSSNCol > 0 And idxSSN > 0 Then
+    wsDest.Cells(outRow, idxSSN).Value = Trim(wsSrc.Cells(dataRow, srcSSNCol).Text)
+End If
+        '=================================================
+        ' AGE / OCCUPANT LOGIC
+        '=================================================
+        Dim age As Long: age = -1
+        If srcDOBCol > 0 Then
+            Dim dobRaw As String
+            dobRaw = Trim(wsSrc.Cells(dataRow, srcDOBCol).Text)
+            If IsDate(dobRaw) Then
+                Dim dobDate As Date
+                dobDate = CDate(dobRaw)
+                age = DateDiff("yyyy", dobDate, Date)
+                If Month(dobDate) > Month(Date) Or _
+                   (Month(dobDate) = Month(Date) And Day(dobDate) > Day(Date)) Then age = age - 1
+            End If
+        End If
+        ' roommate_occupant
+        If idxRoommateOccupant > 0 Then
+            If age >= 18 Then
+                wsDest.Cells(outRow, idxRoommateOccupant).Value = 0
+            ElseIf age >= 0 Then
+                wsDest.Cells(outRow, idxRoommateOccupant).Value = -1
+            Else
+                wsDest.Cells(outRow, idxRoommateOccupant).Value = ""
+            End If
+        End If
+        ' occupant_type
+        If idxOccupantType > 0 Then
+            If age >= 18 Then
+                wsDest.Cells(outRow, idxOccupantType).Value = 1
+            ElseIf age >= 0 Then
+                wsDest.Cells(outRow, idxOccupantType).Value = 2
+            Else
+                wsDest.Cells(outRow, idxOccupantType).Value = 0
+            End If
+        End If
+        '=================================================
+        ' PHONE NUMBER LOGIC
+        '=================================================
+        If srcPhoneCol > 0 Then
+            Dim phoneRaw As String, phoneClean As String
+            phoneRaw = Trim(wsSrc.Cells(dataRow, srcPhoneCol).Text)
+            If phoneRaw <> "" Then
+                ' Clean prefixes
+                phoneClean = Replace(phoneRaw, "W:", "", , , vbTextCompare)
+                phoneClean = Replace(phoneClean, "C:", "", , , vbTextCompare)
+                phoneClean = Replace(phoneClean, "F:", "", , , vbTextCompare)
+                phoneClean = Replace(phoneClean, "Fax:", "", , , vbTextCompare)
+                phoneClean = Trim(phoneClean)
+                ' Route to correct column (only if destination headers exist)
+                If InStr(1, phoneRaw, "W:", vbTextCompare) > 0 Then
+                    If destHeaders.Exists("roommate_phonenumber1") Then wsDest.Cells(outRow, destHeaders("roommate_phonenumber1")).Value = phoneClean
+                ElseIf InStr(1, phoneRaw, "C:", vbTextCompare) > 0 Then
+                    If destHeaders.Exists("roommate_phonenumber4") Then wsDest.Cells(outRow, destHeaders("roommate_phonenumber4")).Value = phoneClean
+                ElseIf InStr(1, phoneRaw, "F:", vbTextCompare) > 0 Or _
+                       InStr(1, phoneRaw, "Fax:", vbTextCompare) > 0 Then
+                    If destHeaders.Exists("roommate_phonenumber3") Then wsDest.Cells(outRow, destHeaders("roommate_phonenumber3")).Value = phoneClean
+                Else
+                    If destHeaders.Exists("roommate_phonenumber2") Then wsDest.Cells(outRow, destHeaders("roommate_phonenumber2")).Value = phoneClean
+                End If
+            End If
+        End If
+'=================================================
+' EXT_REF_TENANT_ID  (Unit + HOH Last + HOH First)
+'=================================================
+If destHeaders.Exists("ext_ref_tenant_id") Then
+    Dim hohLast As String, hohFirst As String
+    Dim hohName As String, hohUnit As String
+    Dim r2 As Long
+    hohLast = ""
+    hohFirst = ""
+    hohName = ""
+    ' Search entire source for HOH in SAME UNIT
+    For r2 = headerRow + 1 To lastSrcRow
+        hohUnit = Trim(wsSrc.Cells(r2, unitCol).Text)
+        If hohUnit = unitVal Then   ' Same Unit?
+            Dim relVal As String
+            relVal = LCase(Trim(wsSrc.Cells(r2, srcRelationCol).Text))
+            ' Check if it is HOH
+            If (relVal Like "*hoh*" Or _
+                relVal Like "*head*" Or _
+                relVal Like "*head of household*") Then
+                ' Extract HOH name using the same logic as roommates
+                hohName = Trim(wsSrc.Cells(r2, srcNameCol).Text)
+                If hohName <> "" Then
+                    ' ---------- Parse HOH Name ----------
+                    If InStr(1, hohName, ",") > 0 Then
+                        Dim hp As Variant, hfBlock As String
+                        hp = Split(hohName, ",", 2)
+                        hohLast = Trim(hp(0))
+                        hfBlock = Trim(hp(1))
+                        If hfBlock <> "" Then
+                            Dim ht() As String
+                            ht = Split(hfBlock, " ")
+                            ' If final token is middle initial -> drop it
+                            If UBound(ht) >= 1 Then
+                                lastTok = Trim(ht(UBound(ht)))
+                                If Len(lastTok) = 1 Then
+                                    Dim x As Long, keep2() As String
+                                    ReDim keep2(UBound(ht) - 1)
+                                    For x = 0 To UBound(ht) - 1
+                                        keep2(x) = ht(x)
+                                    Next x
+                                    hohFirst = Trim(Join(keep2, " "))
+                                Else
+                                    hohFirst = hfBlock
+                                End If
+                            Else
+                                hohFirst = hfBlock
+                            End If
+                        End If
+                    Else
+                        ' Fallback when no comma
+                        Dim tks() As String, m As Long, fArr() As String
+                        tks = Split(hohName, " ")
+                        If UBound(tks) >= 1 Then
+                            hohLast = Trim(tks(UBound(tks)))
+                            ReDim fArr(UBound(tks) - 1)
+                            For m = 0 To UBound(tks) - 1
+                                fArr(m) = tks(m)
+                            Next m
+                            hohFirst = Trim(Join(fArr, " "))
+                        Else
+                            hohLast = hohName
+                            hohFirst = ""
+                        End If
+                    End If
+                End If
+                Exit For  ' Found HOH ? stop searching
+            End If
+        End If
+    Next r2
+    ' Build Ext_Ref_Tenant_Id only if HOH found
+    If hohLast <> "" Then
+        'wsDest.Cells(outRow, destHeaders("ext_ref_tenant_id")).Value = _
+            'unitVal & hohLast & hohFirst
+Dim cleanHOHFirst As String
+cleanHOHFirst = Replace(hohFirst, " ", "")   ' remove spaces inside first name block
+' Force text format; external reference = letters and numbers only (no spaces, dashes, special chars)
+wsDest.Cells(outRow, destHeaders("ext_ref_tenant_id")).NumberFormat = "@"
+wsDest.Cells(outRow, destHeaders("ext_ref_tenant_id")).Value = _
+    Common.AlphanumericOnly(unitVal & hohLast & cleanHOHFirst)
+    Else
+        wsDest.Cells(outRow, destHeaders("ext_ref_tenant_id")).Value = ""
+    End If
+End If
+        outRow = outRow + 1
+        copiedCount = copiedCount + 1
+NextRow:
+    Next dataRow
+' --------- START PATCH: Fill Ext_Ref_Roommate_Id sequential IDs ----------
+If Not destHeaders Is Nothing Then
+    If destHeaders.Exists("ext_ref_roommate_id") Then
+        Dim idxExtRoommate As Long
+        Dim idxPropCode As Long
+        Dim lastDestRow As Long
+        Dim seqId As Long
+        Dim rFill As Long
+        Dim lastCellDest As Range
+        idxExtRoommate = destHeaders("ext_ref_roommate_id")
+        If destHeaders.Exists("property_code") Then
+            idxPropCode = destHeaders("property_code")
+        Else
+            idxPropCode = 0
+        End If
+        ' Find last used row on the sheet (safe method)
+        On Error Resume Next
+        Set lastCellDest = wsDest.Cells.Find("*", SearchOrder:=xlByRows, SearchDirection:=xlPrevious)
+        On Error GoTo 0
+        If Not lastCellDest Is Nothing Then
+            lastDestRow = lastCellDest.Row
+        Else
+            lastDestRow = 2 ' nothing present
+        End If
+        ' Start numbering from 1 for rows where Property_Code exists
+        seqId = 1
+        For rFill = 3 To lastDestRow
+            If idxPropCode > 0 Then
+                If Trim(CStr(wsDest.Cells(rFill, idxPropCode).Value)) <> "" Then
+                    wsDest.Cells(rFill, idxExtRoommate).NumberFormat = "@"  ' force text
+                    wsDest.Cells(rFill, idxExtRoommate).Value = seqId
+                    seqId = seqId + 1
+                Else
+                    wsDest.Cells(rFill, idxExtRoommate).Value = ""  ' ensure blank if no property code
+                End If
+            Else
+                ' If Property_Code doesn't exist, still fill sequential IDs for any non-empty Unit_Code
+                ' (fallback behavior) ? change the fallback column below if you prefer another logic.
+                Dim idxUnitFallback As Long
+                If destHeaders.Exists("unit_code") Then
+                    idxUnitFallback = destHeaders("unit_code")
+                Else
+                    idxUnitFallback = 0
+                End If
+                If idxUnitFallback > 0 And Trim(CStr(wsDest.Cells(rFill, idxUnitFallback).Value)) <> "" Then
+                    wsDest.Cells(rFill, idxExtRoommate).NumberFormat = "@"
+                    wsDest.Cells(rFill, idxExtRoommate).Value = seqId
+                    seqId = seqId + 1
+                Else
+                    wsDest.Cells(rFill, idxExtRoommate).Value = ""
+                End If
+            End If
+        Next rFill
+    End If
+End If
+' --------- END PATCH ----------
+    MsgBox "ResRooommtes ETL populated successfully.", vbInformation
+Cleanup:
+    On Error Resume Next
+    If Not wbSrc Is Nothing Then wbSrc.Close False
+    Application.ScreenUpdating = True
+    Application.EnableEvents = True
+    Exit Sub
+ErrHandler:
+    MsgBox "Error " & Err.Number & vbCrLf & Err.Description, vbCritical
+    Resume Cleanup
+End Sub
+'===========================================================
+' SMART EXACT HEADER MATCH
+'===========================================================
+Function FindHeaderColumnSmartExact(ws As Worksheet, headerName As String, _
+                                    Optional rowStart As Long = 1, Optional rowEnd As Long = 20) As Long
+    Dim r As Long, c As Long, lastCol As Long
+    Dim textVal As String, nextVal As String, combined As String
+    Dim headerNorm As String
+    headerNorm = UCase(Replace(Replace(headerName, " ", ""), "/", ""))
+    For r = rowStart To rowEnd
+        If r < 1 Then GoTo NextR
+        lastCol = ws.Cells(r, ws.Columns.Count).End(xlToLeft).Column
+        For c = 1 To lastCol
+            If ws.Cells(r, c).MergeCells Then
+                textVal = ws.Cells(r, c).MergeArea.Cells(1, 1).Text
+            Else
+                textVal = ws.Cells(r, c).Text
+            End If
+            nextVal = ws.Cells(r + 1, c).Text
+            textVal = CleanString(textVal)
+            nextVal = CleanString(nextVal)
+            combined = UCase(Replace(Replace(textVal & nextVal, " ", ""), "/", ""))
+            If combined = headerNorm Then
+                FindHeaderColumnSmartExact = c
+                Exit Function
+            End If
+        Next c
+NextR:
+    Next r
+    FindHeaderColumnSmartExact = 0
+End Function
+'===========================================================
+' Partial header match
+'===========================================================
+Function FindHeaderColumnSmartPartial(ws As Worksheet, headerName As String, _
+                                      Optional rowStart As Long = 1, Optional rowEnd As Long = 20) As Long
+    Dim r As Long, c As Long, lastCol As Long
+    Dim textVal As String, nextVal As String, combined As String
+    Dim headerClean As String
+    headerClean = LCase(CleanString(headerName))
+    For r = rowStart To rowEnd
+        If r < 1 Then GoTo NextR
+        lastCol = ws.Cells(r, ws.Columns.Count).End(xlToLeft).Column
+        For c = 1 To lastCol
+            If ws.Cells(r, c).MergeCells Then
+                textVal = CleanString(ws.Cells(r, c).MergeArea.Cells(1, 1).Text)
+            Else
+                textVal = CleanString(ws.Cells(r, c).Text)
+            End If
+            nextVal = CleanString(ws.Cells(r + 1, c).Text)
+            combined = LCase(textVal & " " & nextVal)
+            If InStr(combined, headerClean) > 0 Then
+                FindHeaderColumnSmartPartial = c
+                Exit Function
+            End If
+        Next c
+NextR:
+    Next r
+    FindHeaderColumnSmartPartial = 0
+End Function
+'===========================================================
+' CleanString helper
+'===========================================================
+Function CleanString(v As Variant) As String
+    If IsError(v) Or IsNull(v) Or IsEmpty(v) Then
+        CleanString = ""
+    Else
+        Dim s As String
+        s = CStr(v)
+        s = Replace(s, Chr(160), " ")
+        s = Replace(s, vbCr, " ")
+        s = Replace(s, vbLf, " ")
+        s = Replace(s, vbTab, " ")
+        s = Application.WorksheetFunction.Trim(s)
+        CleanString = s
+    End If
+End Function
+'-------------------------------------------------
+' Macro: Generate ETL_ResRoommates Excel (Save outside the selected folder from C13)
+'-------------------------------------------------
+Sub Generate_ETL_ResRoommates_CSV_Direct()
+    On Error GoTo ErrHandler
+    Dim wbThis As Workbook
+    Dim wsMain As Worksheet
+    Dim wsComm As Worksheet
+    Dim folderPath As String
+    Dim parentPath As String
+    Dim xlsxFullPath As String
+    Dim propertyCode As String
+    Dim lastRow As Long
+    Dim lastCell As Range
+    Dim wasHidden As Boolean
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Set wbThis = ThisWorkbook
+    Set wsMain = wbThis.Sheets("Resident_Filter")
+    '--- Get property code and folder path ---
+    propertyCode = Trim(wsMain.Range("E22").Value)
+    folderPath = Trim(wsMain.Range("C13").MergeArea.Cells(1, 1).Value)
+    If folderPath = "" Then
+        MsgBox "Please provide a valid Active Resident Report path in C13.", vbCritical
+        GoTo CleanExit
+    End If
+    '--- Ensure folder path ends with "\" ---
+    If Right(folderPath, 1) <> "\" Then folderPath = folderPath & "\"
+    '--- Derive parent folder path (one level up) ---
+    If InStrRev(folderPath, "\") > 1 Then
+        parentPath = Left(folderPath, InStrRev(Left(folderPath, Len(folderPath) - 1), "\"))
+    Else
+        MsgBox "Unable to determine parent folder for export.", vbCritical
+        GoTo CleanExit
+    End If
+    '--- Reference ETL_ResRoommates sheet ---
+    On Error Resume Next
+    Set wsComm = wbThis.Sheets("ETL_ResRoommates")
+    On Error GoTo 0
+    If wsComm Is Nothing Then
+        MsgBox "ETL_ResRoommates sheet not found.", vbCritical
+        GoTo CleanExit
+    End If
+    '--- Remember if hidden ---
+    wasHidden = (wsComm.Visible <> xlSheetVisible)
+    wsComm.Visible = xlSheetVisible
+    '--- Check for data ---
+    Set lastCell = wsComm.Cells.Find("*", SearchOrder:=xlByRows, SearchDirection:=xlPrevious)
+    If lastCell Is Nothing Or lastCell.Row < 3 Then
+        MsgBox "No data to export for ETL Object Roommates.", vbExclamation
+        GoTo RestoreVisibility
+    End If
+    lastRow = lastCell.Row
+    '--- Create temporary workbook ---
+    Dim wbTemp As Workbook, wsTemp As Worksheet
+    Set wbTemp = Workbooks.Add
+    Set wsTemp = wbTemp.Sheets(1)
+    '--- Copy title + headers ---
+    wsComm.Rows("1:2").Copy wsTemp.Rows(1)
+    '--- Copy data ---
+    wsComm.Rows("3:" & lastRow).Copy wsTemp.Rows(3)
+    '--- Remove formatting ---
+    With wsTemp.Rows("1:" & wsTemp.Rows.Count)
+        .Interior.ColorIndex = xlNone
+        .Font.ColorIndex = xlAutomatic
+    End With
+    '--- Build Excel file name OUTSIDE folder ---
+    xlsxFullPath = parentPath & "ETL_ResRoommates_" & propertyCode & ".xlsx"
+    '--- Delete old file if exists ---
+    If Dir(xlsxFullPath) <> "" Then Kill xlsxFullPath
+    '--- Save as Excel ---
+    wbTemp.SaveAs fileName:=xlsxFullPath, FileFormat:=xlOpenXMLWorkbook, CreateBackup:=False
+    wbTemp.Close SaveChanges:=False
+    MsgBox "ETL_ResRoommates Excel file generated successfully outside the folder:" & vbCrLf & xlsxFullPath, vbInformation
+RestoreVisibility:
+    If wasHidden Then wsComm.Visible = xlSheetVeryHidden
+CleanExit:
+    Application.DisplayAlerts = True
+    Application.ScreenUpdating = True
+    Exit Sub
+ErrHandler:
+    MsgBox "Error: " & Err.Description, vbCritical
+    Resume RestoreVisibility
+End Sub
+'===========================================================
+' CLEAR TEMPLATE + HIDE SHEET
+'===========================================================
+Sub Clear_ETL_ResRoommates()
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets("ETL_ResRoommates")
+    ' Clear all data below header row
+    ws.Rows("3:" & ws.Rows.Count).ClearContents
+    ' Pre-format key columns as text to prevent future date conversion
+    Dim lastRow As Long
+    lastRow = 1000  ' Format a reasonable range
+    ws.Range("C3:C" & lastRow).NumberFormat = "@"  ' Unit_Code
+    ws.Range("B3:B" & lastRow).NumberFormat = "@"  ' Property_Code
+    ws.Range("F3:F" & lastRow).NumberFormat = "@"  ' Ext_Ref_Tenant_Id
+    ' Hide the sheet
+    ws.Visible = xlSheetHidden
+End Sub

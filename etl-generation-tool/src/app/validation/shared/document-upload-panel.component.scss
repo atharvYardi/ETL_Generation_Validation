@@ -1,0 +1,670 @@
+/*
+ * Document upload panel: header (icon tile, title, status badge) + a real drop target, or the file card
+ * once a file is loaded. Colour per document kind comes from [data-variant] (blue / green / purple).
+ */
+:host {
+  display: block;
+}
+
+.upload-panel {
+  --v-fg: #0072ce;
+  --v-bg: var(--nav-active-bg);
+  --v-bg2: var(--row-highlight);
+  --v-soft: var(--nav-active-bg);
+
+  position: relative;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 1rem 1.15rem 1.1rem;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--card-bg);
+  box-shadow: var(--shadow-sm);
+  transition:
+    border-color 0.15s var(--ease-ui),
+    box-shadow 0.15s var(--ease-ui),
+    background 0.15s var(--ease-ui);
+
+  &[data-variant='green'] {
+    --v-fg: var(--success);
+    --v-bg: var(--success-bg);
+    --v-bg2: var(--success-bg);
+    --v-soft: var(--success-bg);
+  }
+
+  &[data-variant='purple'] {
+    --v-fg: var(--purple);
+    --v-bg: var(--purple-bg);
+    --v-bg2: var(--purple-bg);
+    --v-soft: var(--purple-bg);
+  }
+
+  &:hover:not(.upload-panel--drag) {
+    border-color: var(--tab-border);
+    box-shadow: var(--shadow-md);
+  }
+}
+
+.upload-panel--drag {
+  border-color: var(--v-fg);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--v-fg) 22%, transparent);
+}
+
+.upload-panel--invalid {
+  border-color: rgba(192, 57, 43, 0.5);
+}
+
+/* ---- Header ---- */
+.upload-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  margin-bottom: 0.85rem;
+}
+
+.panel-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, var(--v-bg), var(--v-bg2));
+  color: var(--v-fg);
+}
+
+.upload-panel-head-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.upload-panel-title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--body-color);
+}
+
+.upload-panel-desc {
+  margin: 0.15rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.badge-req,
+.badge-opt,
+.badge-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.22rem 0.65rem;
+  border-radius: 999px;
+}
+
+.badge-req {
+  color: var(--primary-dark);
+  background: var(--row-highlight);
+}
+
+.badge-opt {
+  color: var(--purple);
+  background: var(--purple-bg);
+}
+
+.badge-done {
+  color: var(--success-text);
+  background: var(--success-bg);
+}
+
+/* ---- Empty state: the whole zone is the drop target and the click target ---- */
+.drop-zone {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.95rem;
+  min-height: 88px;
+  margin: 0;
+  padding: 0.85rem 1.05rem;
+  border: 1.5px dashed var(--tab-border);
+  border-radius: 10px;
+  background: var(--v-soft);
+  cursor: pointer;
+  transition:
+    border-color 0.15s var(--ease-ui),
+    background 0.15s var(--ease-ui);
+
+  &:hover {
+    border-color: var(--v-fg);
+    background: var(--v-bg);
+
+    .drop-icon {
+      background: var(--v-fg);
+      color: #fff;
+      transform: translateY(-2px);
+    }
+
+    .browse-btn {
+      background: var(--btn-primary-hover);
+      border-color: var(--btn-primary-hover);
+      color: #fff;
+    }
+  }
+
+  &:focus-within {
+    border-style: solid;
+    border-color: var(--v-fg);
+    outline: var(--vt-focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+.upload-panel--drag .drop-zone {
+  border-style: solid;
+  border-color: var(--v-fg);
+  background: var(--v-bg);
+
+  .drop-icon {
+    background: var(--v-fg);
+    color: #fff;
+    animation: drop-bounce 0.7s var(--ease-ui) infinite alternate;
+  }
+}
+
+@keyframes drop-bounce {
+  to {
+    transform: translateY(-4px);
+  }
+}
+
+.drop-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--v-bg2);
+  color: var(--v-fg);
+  transition:
+    background 0.15s var(--ease-ui),
+    color 0.15s var(--ease-ui),
+    transform 0.15s var(--ease-ui);
+}
+
+.drop-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.drop-title {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--body-color);
+}
+
+.drop-sub {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.browse-btn {
+  flex-shrink: 0;
+  padding: 0.4rem 1rem;
+  border: 1px solid var(--btn-primary);
+  border-radius: var(--radius-control);
+  background: var(--btn-primary);
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  white-space: nowrap;
+  transition:
+    background 0.15s var(--ease-ui),
+    color 0.15s var(--ease-ui);
+}
+
+/* ---- Loaded state: file card ---- */
+.upload-panel--has-file {
+  border-color: var(--success-border);
+  background: linear-gradient(90deg, var(--success-bg), #fff 55%);
+}
+
+.file-selected {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-height: 72px;
+  padding: 0.75rem 0.95rem;
+  border: 1px solid var(--success-border);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.file-selected-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 46px;
+  height: 46px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, var(--v-bg), var(--v-bg2));
+  color: var(--v-fg);
+}
+
+.file-selected-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.file-selected-line {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.file-selected-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--body-color);
+}
+
+.file-selected-paren {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.file-selected-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.65rem;
+  margin-top: 0.2rem;
+}
+
+.status-chip {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+
+  &[data-state='ready'] {
+    color: var(--success-text);
+    background: var(--success-bg);
+  }
+
+  &[data-state='invalid'] {
+    color: var(--danger);
+    background: var(--danger-bg);
+  }
+}
+
+.file-size {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.file-selected-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.btn-replace-yardi {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 34px;
+  margin: 0;
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--btn-secondary);
+  border-radius: var(--radius-btn);
+  background: var(--btn-secondary);
+  color: #000;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background 0.12s var(--ease-ui),
+    color 0.12s var(--ease-ui);
+
+  &:hover {
+    background: var(--btn-secondary-hover);
+    border-color: var(--btn-secondary-hover);
+    color: #000;
+  }
+
+  &:focus-within {
+    outline: var(--vt-focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+.btn-icon-trash {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background 0.12s var(--ease-ui),
+    color 0.12s var(--ease-ui);
+
+  &:hover {
+    background: var(--danger-bg);
+    color: #c3392e;
+  }
+
+  &:active {
+    transform: scale(0.94);
+  }
+
+  &:focus-visible {
+    outline: var(--vt-focus-ring);
+    outline-offset: 1px;
+  }
+}
+
+/* ---- Messages ---- */
+.upload-error {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.6rem 0 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.upload-hint {
+  margin: 0.5rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--warning);
+}
+
+/* ---- Stacked panels (Data Setup) ---- */
+:host.upload-host--yardi {
+  margin-bottom: 0.85rem;
+
+  &:last-child {
+    margin-bottom: 0;
+  }
+}
+
+.upload-panel--yardi {
+  border-left: 4px solid var(--v-fg);
+}
+
+/* ---- Compact variant: slimmer rows, same visual language ---- */
+.upload-panel--compact {
+  padding: 0.75rem 0.95rem 0.85rem;
+
+  .upload-panel-head {
+    margin-bottom: 0.6rem;
+  }
+
+  .panel-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+  }
+
+  .upload-panel-title {
+    font-size: 0.875rem;
+  }
+
+  .upload-panel-desc {
+    display: none;
+  }
+
+  .drop-zone {
+    min-height: 64px;
+    padding: 0.55rem 0.85rem;
+    gap: 0.75rem;
+  }
+
+  .drop-icon {
+    width: 38px;
+    height: 38px;
+  }
+
+  .drop-title {
+    font-size: 0.8125rem;
+  }
+
+  .file-selected {
+    min-height: 56px;
+    padding: 0.5rem 0.75rem;
+  }
+
+  .file-selected-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 9px;
+  }
+}
+
+@media (max-width: 560px) {
+  .drop-zone {
+    flex-wrap: wrap;
+  }
+
+  .browse-btn {
+    width: 100%;
+    text-align: center;
+  }
+
+  .file-selected {
+    flex-wrap: wrap;
+  }
+}
+
+/* ---- Data Setup / ETL Dashboard (Property Matrix) centered upload ---- */
+.upload-host--dashboard {
+  display: block;
+  height: 100%;
+}
+
+/* Column layout so the drop area fills the panel and tiles in one grid row line up at the same height. */
+.upload-panel--dashboard {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: clamp(1rem, 2.4vw, 1.75rem);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-sm);
+  background: var(--card-bg);
+  border-left: none;
+}
+
+.dash-upload {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  min-height: clamp(11rem, 22vh, 14rem);
+  justify-content: center;
+  padding: clamp(0.85rem, 2vw, 1.25rem);
+  border: 2px dashed var(--control-border);
+  border-radius: var(--radius-card);
+  background: var(--surface-muted);
+  transition:
+    border-color 0.12s,
+    background 0.12s,
+    box-shadow 0.12s;
+
+  &:hover:not(.dash-upload--filled) {
+    border-color: var(--primary);
+    background: var(--highlight-bg);
+  }
+}
+
+.upload-panel--drag .dash-upload:not(.dash-upload--filled) {
+  border-color: var(--primary);
+  background: var(--highlight-bg);
+  box-shadow: var(--focus-ring);
+}
+
+.dash-upload--filled {
+  border-style: solid;
+  border-color: var(--border-color);
+  background: #fff;
+}
+
+.dash-upload-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: var(--radius-card);
+  font-size: 1.6rem;
+  background: var(--highlight-bg);
+  margin-bottom: 0.85rem;
+}
+
+.dash-upload-title {
+  margin: 0;
+  font-size: var(--font-size-tile-title);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.75;
+  color: rgba(0, 0, 0, 0.87);
+}
+
+.dash-upload-desc {
+  margin: 0.25rem 0 0;
+  font-size: var(--font-size-body);
+  max-width: 28rem;
+}
+
+.dash-upload-help {
+  margin: 0.35rem 0 0;
+  font-size: var(--font-size-body);
+}
+
+.req {
+  color: var(--danger);
+}
+
+.dash-upload-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0;
+  font-size: var(--font-size-body);
+  max-width: 100%;
+
+  .muted {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.dash-upload-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 1.1rem;
+
+  /* label.btn would otherwise fall back to the global `label { display: inline-block }` and sit taller than the Clear button */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    margin: 0;
+  }
+}
+
+.upload-panel--dashboard .upload-error,
+.upload-panel--dashboard .upload-hint {
+  text-align: center;
+  justify-content: center;
+}
+
+/* Instructional hint is neutral; once a file is in, the hint reads as a confirmation. */
+.upload-panel--dashboard .upload-hint {
+  color: var(--text-muted);
+}
+
+.upload-panel--dashboard.upload-panel--has-file .upload-hint {
+  color: var(--success-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .upload-panel--drag .drop-zone .drop-icon {
+    animation: none;
+  }
+
+  .upload-panel,
+  .drop-zone,
+  .drop-icon {
+    transition: none;
+  }
+}
+
+/* Folder upload (Browse folder / Add folder) - kept from the existing behaviour, styled like Browse / Replace */
+.folder-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-top: 0.6rem;
+}
+
+.folder-row-note {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.btn-add-folder {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 34px;
+  margin: 0;
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--btn-secondary);
+  border-radius: var(--radius-btn);
+  background: var(--btn-secondary);
+  color: #000;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color 0.12s var(--ease-ui),
+    color 0.12s var(--ease-ui);
+
+  &:hover,
+  &:focus-within {
+    background: var(--btn-secondary-hover);
+    border-color: var(--btn-secondary-hover);
+    color: #000;
+  }
+}

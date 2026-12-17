@@ -1,0 +1,621 @@
+Attribute VB_Name = "Sheet15"
+Attribute VB_Base = "0{00020820-0000-0000-C000-000000000046}"
+Attribute VB_GlobalNameSpace = False
+Attribute VB_Creatable = False
+Attribute VB_PredeclaredId = True
+Attribute VB_Exposed = True
+Attribute VB_TemplateDerived = False
+Attribute VB_Customizable = True
+Option Explicit
+
+'====================================================================
+'  MAIN WORKSHEET CHANGE HANDLER - CONSOLIDATED VERSION
+'====================================================================
+Private Sub Worksheet_Change(ByVal Target As Range)
+    Dim ws As Worksheet
+    Dim runFullValidation As Boolean
+    Static isRunning As Boolean
+    Dim sheetName As String
+
+    On Error GoTo SafeExit
+
+    ' Prevent re-entrancy
+    If isRunning Then Exit Sub
+    isRunning = True
+
+    Set ws = Me
+    sheetName = ws.name
+
+    ' If events already off from somewhere else, don't run
+    If Application.EnableEvents = False Then GoTo SafeExit
+
+    Application.EnableEvents = False
+    Application.ScreenUpdating = False
+
+    ' Ignore header rows and higher
+    If Target.Row < 3 Then GoTo SafeExit
+
+    ' Decide validation mode
+    If Target.CountLarge > 1 Then
+        runFullValidation = True
+    Else
+        runFullValidation = False
+    End If
+
+    '==============================
+    ' 1. NAME PROCESSING
+    '==============================
+    HandleNameProcessing ws, Target
+
+    '==============================
+    ' 2. DATE LOGIC (SAFE WRAP)
+    '==============================
+    AutoFillLeaseAndMoveDatesSafe ws, Target
+
+    '==============================
+    ' 3. EXT_REF_TENANT_ID LOGIC
+    '==============================
+    HandleExtRefTenantId ws, Target
+
+    '==============================
+    ' 4. STATUS LOGIC
+    '==============================
+    HandleStatusColumn ws, Target
+
+    '==============================
+    ' 5. VALIDATION LOGIC (INCLUDES ERROR LOGGING)
+    '==============================
+    HandleValidation ws, Target, runFullValidation, sheetName
+
+SafeExit:
+    Application.EnableEvents = True
+    Application.ScreenUpdating = True
+    isRunning = False
+End Sub
+
+'====================================================================
+'  HELPER: SAFE WRAPPER FOR AUTOFILL LEASE/MOVE DATES
+'====================================================================
+Private Sub AutoFillLeaseAndMoveDatesSafe(ByVal ws As Worksheet, ByVal Target As Range)
+    On Error Resume Next
+    AutoFillLeaseAndMoveDates ws
+    On Error GoTo 0
+End Sub
+
+'====================================================================
+'  1. NAME PROCESSING (FIRST_NAME / LAST_NAME)
+'====================================================================
+Private Sub HandleNameProcessing(ByVal ws As Worksheet, ByVal Target As Range)
+    Const headerRow As Long = 2
+    Dim firstNameCol As Long, lastNameCol As Long
+    Dim lastRow As Long, i As Long
+    Dim fullName As String, parts As Variant, tempArr As Variant
+    Dim firstName As String, lastName As String
+
+    firstNameCol = 0
+    lastNameCol = 0
+
+    Dim c As Long
+    For c = 1 To ws.Cells(headerRow, ws.Columns.Count).End(xlToLeft).Column
+        If Trim$(UCase$(ws.Cells(headerRow, c).Value)) = "FIRST_NAME" Then firstNameCol = c
+        If Trim$(UCase$(ws.Cells(headerRow, c).Value)) = "LAST_NAME" Then lastNameCol = c
+    Next c
+
+    If firstNameCol = 0 Or lastNameCol = 0 Then Exit Sub
+
+    If (Intersect(Target, ws.Columns(firstNameCol)) Is Nothing) And _
+       (Intersect(Target, ws.Columns(lastNameCol)) Is Nothing) Then Exit Sub
+
+    lastRow = LastDataRowInTwoCols(ws, firstNameCol, lastNameCol, headerRow)
+    If lastRow <= headerRow Then Exit Sub
+
+    For i = headerRow + 1 To lastRow
+        If ws.Cells(i, firstNameCol).Value <> "" Or ws.Cells(i, lastNameCol).Value <> "" Then
+            fullName = Trim$(ws.Cells(i, lastNameCol).Value)
+            If ws.Cells(i, firstNameCol).Value <> "" Then
+                fullName = fullName & ", " & Trim$(ws.Cells(i, firstNameCol).Value)
+            End If
+
+            parts = Split(fullName, ",")
+            If UBound(parts) >= 1 Then
+                lastName = Trim$(parts(0))
+                tempArr = Split(Trim$(parts(1)), " ")
+
+                firstName = Trim$(tempArr(0))
+                If UBound(tempArr) >= 1 Then
+                    If Len(Trim$(tempArr(1))) > 1 Then
+                        firstName = firstName & " " & Trim$(tempArr(1))
+                    End If
+                End If
+
+                ws.Cells(i, lastNameCol).Value = lastName
+                ws.Cells(i, firstNameCol).Value = firstName
+            End If
+        End If
+    Next i
+End Sub
+
+'====================================================================
+'  3. EXT_REF_TENANT_ID LOGIC
+'====================================================================
+Private Sub HandleExtRefTenantId(ByVal ws As Worksheet, ByVal Target As Range)
+    Const headerRow As Long = 2
+    Dim extRefCol As Long, unitCodeCol As Long
+    Dim firstNameCol As Long, lastNameCol As Long
+    Dim lastRow As Long, i As Long
+
+    On Error Resume Next
+    extRefCol = GetColumnNumber(ws, "Ext_Ref_Tenant_Id", headerRow)
+    unitCodeCol = GetColumnNumber(ws, "Unit_Code", headerRow)
+    firstNameCol = GetColumnNumber(ws, "First_Name", headerRow)
+    lastNameCol = GetColumnNumber(ws, "Last_Name", headerRow)
+    On Error GoTo 0
+
+    If extRefCol = 0 Or unitCodeCol = 0 Or firstNameCol = 0 Or lastNameCol = 0 Then Exit Sub
+
+    If (Intersect(Target, ws.Columns(extRefCol)) Is Nothing) And _
+       (Intersect(Target, ws.Columns(unitCodeCol)) Is Nothing) And _
+       (Intersect(Target, ws.Columns(firstNameCol)) Is Nothing) And _
+       (Intersect(Target, ws.Columns(lastNameCol)) Is Nothing) Then Exit Sub
+
+    lastRow = LastDataRowInTwoCols(ws, unitCodeCol, firstNameCol, headerRow)
+    If lastRow <= headerRow Then Exit Sub
+
+    For i = headerRow + 1 To lastRow
+        If ws.Cells(i, unitCodeCol).Value <> "" And _
+           ws.Cells(i, lastNameCol).Value <> "" And _
+           ws.Cells(i, firstNameCol).Value <> "" Then
+
+            ws.Cells(i, extRefCol).Value = _
+                ws.Cells(i, unitCodeCol).Value & _
+                ws.Cells(i, lastNameCol).Value & _
+                ws.Cells(i, firstNameCol).Value
+        End If
+    Next i
+End Sub
+
+'====================================================================
+'  4. STATUS COLUMN LOGIC
+'====================================================================
+Private Sub HandleStatusColumn(ByVal ws As Worksheet, ByVal Target As Range)
+    Const headerRow As Long = 2
+    Dim statusCol As Long, moveOutCol As Long
+    Dim firstNameCol As Long, lastNameCol As Long
+    Dim lastRow As Long, i As Long
+
+    On Error Resume Next
+    statusCol = GetColumnNumber(ws, "Status", headerRow)
+    moveOutCol = GetColumnNumber(ws, "Move_Out_Date", headerRow)
+    firstNameCol = GetColumnNumber(ws, "First_Name", headerRow)
+    lastNameCol = GetColumnNumber(ws, "Last_Name", headerRow)
+    On Error GoTo 0
+
+    If statusCol = 0 Or moveOutCol = 0 Or firstNameCol = 0 Or lastNameCol = 0 Then Exit Sub
+
+    If (Intersect(Target, ws.Columns(statusCol)) Is Nothing) And _
+       (Intersect(Target, ws.Columns(moveOutCol)) Is Nothing) And _
+       (Intersect(Target, ws.Columns(firstNameCol)) Is Nothing) And _
+       (Intersect(Target, ws.Columns(lastNameCol)) Is Nothing) Then Exit Sub
+
+    lastRow = LastDataRowInTwoCols(ws, firstNameCol, lastNameCol, headerRow)
+    If lastRow <= headerRow Then Exit Sub
+
+    For i = headerRow + 1 To lastRow
+        If ws.Cells(i, firstNameCol).Value <> "" And ws.Cells(i, lastNameCol).Value <> "" Then
+            If IsDate(ws.Cells(i, moveOutCol).Value) Then
+                If ws.Cells(i, moveOutCol).Value <= Date Then
+                    ws.Cells(i, statusCol).Value = 1
+                Else
+                    ws.Cells(i, statusCol).Value = 4
+                End If
+            Else
+                ws.Cells(i, statusCol).Value = 0
+            End If
+        End If
+    Next i
+End Sub
+
+'====================================================================
+'  5. VALIDATION LOGIC - WITH ENHANCED ERROR LOGGING
+'====================================================================
+Private Sub HandleValidation(ByVal ws As Worksheet, _
+                             ByVal Target As Range, _
+                             ByVal runFullValidation As Boolean, _
+                             ByVal sheetName As String)
+
+    Dim lastRow As Long, i As Long
+    Dim colName As String
+    Dim requiredField As Boolean
+    Dim cell As Range
+    Dim tenantCode As String, extRefTenantId As String
+    Dim statusValue As Variant
+
+    If runFullValidation Then
+        ' Full validation for paste/bulk operations
+        lastRow = GetLastUsedRowSafe(ws, 3)
+        If lastRow < 3 Then Exit Sub
+
+        ' Clear old highlights in data range only
+        On Error Resume Next
+        ws.Range("B3:AI" & lastRow).Interior.ColorIndex = xlNone
+        On Error GoTo 0
+
+        ' Validate each row - ONLY if Property_Code (Column A) has data
+        For i = 3 To lastRow
+            If Trim$(ws.Cells(i, 1).Value & "") <> "" Then
+                ' Special handling for Tenant_Code & Ext_Ref_Tenant_Id
+                tenantCode = Trim$(ws.Cells(i, 2).Value & "")
+                extRefTenantId = Trim$(ws.Cells(i, 7).Value & "")
+                
+                If tenantCode = "" And extRefTenantId = "" Then
+                    ws.Cells(i, 2).Interior.Color = vbYellow
+                    ws.Cells(i, 7).Interior.Color = vbYellow
+                    LogError sheetName, "Tenant_Code", i, "Tenant_Code cannot be blank when Ext_Ref_Tenant_Id is also blank"
+                    LogError sheetName, "Ext_Ref_Tenant_Id", i, "Ext_Ref_Tenant_Id cannot be blank when Tenant_Code is also blank"
+                Else
+                    ws.Cells(i, 2).Interior.ColorIndex = xlNone
+                    ws.Cells(i, 7).Interior.ColorIndex = xlNone
+                    ClearSpecificError sheetName, "Tenant_Code", i
+                    ClearSpecificError sheetName, "Ext_Ref_Tenant_Id", i
+                End If
+                
+                ' Validate other required fields
+                ValidateRequiredCell ws, sheetName, i, 3, "Unit_Code", "Unit_Code cannot be blank"
+                ValidateRequiredCell ws, sheetName, i, 4, "Status", "Status cannot be blank"
+                ValidateRequiredCell ws, sheetName, i, 5, "First_Name", "First_Name cannot be blank"
+                ValidateRequiredCell ws, sheetName, i, 6, "Last_Name", "Last_Name cannot be blank"
+                ValidateRequiredCell ws, sheetName, i, 16, "Address1", "Address1 cannot be blank"
+                ValidateRequiredCell ws, sheetName, i, 18, "City", "City cannot be blank"
+                ValidateRequiredCell ws, sheetName, i, 19, "State", "State cannot be blank"
+                ValidateRequiredCell ws, sheetName, i, 20, "Zipcode", "Zipcode cannot be blank"
+                ValidateRequiredCell ws, sheetName, i, 33, "Lease_From_Date", "Lease_From_Date cannot be blank"
+                ValidateRequiredCell ws, sheetName, i, 34, "Lease_To_Date", "Lease_To_Date cannot be blank"
+                
+                ' Special validation for Move_Out_Date - only validate if Status is NOT 0
+                statusValue = ws.Cells(i, 4).Value
+                If statusValue <> 0 Then
+                    ValidateRequiredCell ws, sheetName, i, 35, "Move_Out_Date", "Move_Out_Date cannot be blank"
+                Else
+                    ' If Status is 0, clear any existing highlight and error
+                    ws.Cells(i, 35).Interior.ColorIndex = xlNone
+                    ClearSpecificError sheetName, "Move_Out_Date", i
+                End If
+            End If
+        Next i
+
+    Else
+        ' Single-cell validation
+        ' Check if Property_Code (Column A) is empty - if so, skip validation
+        If Trim$(ws.Cells(Target.Row, 1).Value & "") = "" Then Exit Sub
+        
+        requiredField = True
+
+        Select Case Target.Column
+            Case 2 ' Column B - Tenant_Code
+                colName = "Tenant_Code"
+                ' Special logic: check both Tenant_Code and Ext_Ref_Tenant_Id
+                tenantCode = Trim$(ws.Cells(Target.Row, 2).Value & "")
+                extRefTenantId = Trim$(ws.Cells(Target.Row, 7).Value & "")
+                
+                If tenantCode = "" And extRefTenantId = "" Then
+                    ws.Cells(Target.Row, 2).Interior.Color = vbYellow
+                    ws.Cells(Target.Row, 7).Interior.Color = vbYellow
+                    ClearSpecificError sheetName, "Tenant_Code", Target.Row
+                    ClearSpecificError sheetName, "Ext_Ref_Tenant_Id", Target.Row
+                    LogError sheetName, "Tenant_Code", Target.Row, "Tenant_Code cannot be blank when Ext_Ref_Tenant_Id is also blank"
+                    LogError sheetName, "Ext_Ref_Tenant_Id", Target.Row, "Ext_Ref_Tenant_Id cannot be blank when Tenant_Code is also blank"
+                Else
+                    ws.Cells(Target.Row, 2).Interior.ColorIndex = xlNone
+                    ws.Cells(Target.Row, 7).Interior.ColorIndex = xlNone
+                    ClearSpecificError sheetName, "Tenant_Code", Target.Row
+                    ClearSpecificError sheetName, "Ext_Ref_Tenant_Id", Target.Row
+                End If
+                Exit Sub
+                
+            Case 7 ' Column G - Ext_Ref_Tenant_Id
+                colName = "Ext_Ref_Tenant_Id"
+                ' Special logic: check both Tenant_Code and Ext_Ref_Tenant_Id
+                tenantCode = Trim$(ws.Cells(Target.Row, 2).Value & "")
+                extRefTenantId = Trim$(ws.Cells(Target.Row, 7).Value & "")
+                
+                If tenantCode = "" And extRefTenantId = "" Then
+                    ws.Cells(Target.Row, 2).Interior.Color = vbYellow
+                    ws.Cells(Target.Row, 7).Interior.Color = vbYellow
+                    ClearSpecificError sheetName, "Tenant_Code", Target.Row
+                    ClearSpecificError sheetName, "Ext_Ref_Tenant_Id", Target.Row
+                    LogError sheetName, "Tenant_Code", Target.Row, "Tenant_Code cannot be blank when Ext_Ref_Tenant_Id is also blank"
+                    LogError sheetName, "Ext_Ref_Tenant_Id", Target.Row, "Ext_Ref_Tenant_Id cannot be blank when Tenant_Code is also blank"
+                Else
+                    ws.Cells(Target.Row, 2).Interior.ColorIndex = xlNone
+                    ws.Cells(Target.Row, 7).Interior.ColorIndex = xlNone
+                    ClearSpecificError sheetName, "Tenant_Code", Target.Row
+                    ClearSpecificError sheetName, "Ext_Ref_Tenant_Id", Target.Row
+                End If
+                Exit Sub
+            
+            Case 4 ' Column D - Status (trigger re-validation of Move_Out_Date)
+                colName = "Status"
+                ' Validate Status field itself
+                If Trim$(CStr(ws.Cells(Target.Row, 4).Value)) = "" Then
+                    ws.Cells(Target.Row, 4).Interior.Color = vbYellow
+                    ClearSpecificError sheetName, "Status", Target.Row
+                    LogError sheetName, "Status", Target.Row, "Status cannot be blank"
+                Else
+                    ws.Cells(Target.Row, 4).Interior.ColorIndex = xlNone
+                    ClearSpecificError sheetName, "Status", Target.Row
+                    
+                    ' Re-validate Move_Out_Date based on new Status value
+                    statusValue = ws.Cells(Target.Row, 4).Value
+                    If statusValue <> 0 Then
+                        ValidateRequiredCell ws, sheetName, Target.Row, 35, "Move_Out_Date", "Move_Out_Date cannot be blank"
+                    Else
+                        ' If Status is 0, clear Move_Out_Date highlight and error
+                        ws.Cells(Target.Row, 35).Interior.ColorIndex = xlNone
+                        ClearSpecificError sheetName, "Move_Out_Date", Target.Row
+                    End If
+                End If
+                Exit Sub
+                
+            Case 35 ' Column AI - Move_Out_Date
+                colName = "Move_Out_Date"
+                ' Only validate if Status is NOT 0
+                statusValue = ws.Cells(Target.Row, 4).Value
+                If statusValue <> 0 Then
+                    If Trim$(CStr(ws.Cells(Target.Row, 35).Value)) = "" Then
+                        ws.Cells(Target.Row, 35).Interior.Color = vbYellow
+                        ClearSpecificError sheetName, "Move_Out_Date", Target.Row
+                        LogError sheetName, "Move_Out_Date", Target.Row, "Move_Out_Date cannot be blank"
+                    Else
+                        ws.Cells(Target.Row, 35).Interior.ColorIndex = xlNone
+                        ClearSpecificError sheetName, "Move_Out_Date", Target.Row
+                    End If
+                Else
+                    ' If Status is 0, clear any highlight and error
+                    ws.Cells(Target.Row, 35).Interior.ColorIndex = xlNone
+                    ClearSpecificError sheetName, "Move_Out_Date", Target.Row
+                End If
+                Exit Sub
+                
+            Case 3: colName = "Unit_Code"
+            Case 5: colName = "First_Name"
+            Case 6: colName = "Last_Name"
+            Case 16: colName = "Address1"
+            Case 18: colName = "City"
+            Case 19: colName = "State"
+            Case 20: colName = "Zipcode"
+            Case 33: colName = "Lease_From_Date"
+            Case 34: colName = "Lease_To_Date"
+            Case Else: requiredField = False
+        End Select
+
+        If Not requiredField Then Exit Sub
+
+        ' Validate the changed cell
+        Set cell = Target
+        If Trim$(CStr(cell.Value)) = "" Then
+            cell.Interior.Color = vbYellow
+            ClearSpecificError sheetName, colName, cell.Row
+            LogError sheetName, colName, cell.Row, colName & " cannot be blank"
+        Else
+            cell.Interior.ColorIndex = xlNone
+            ClearSpecificError sheetName, colName, cell.Row
+        End If
+    End If
+End Sub
+
+'====================================================================
+'  VALIDATION HELPER FOR A SINGLE CELL
+'====================================================================
+Private Sub ValidateRequiredCell(ByVal ws As Worksheet, _
+                                 ByVal sheetName As String, _
+                                 ByVal rowIndex As Long, _
+                                 ByVal ColIndex As Long, _
+                                 ByVal colName As String, _
+                                 ByVal errMsg As String)
+    Dim cell As Range
+    Dim cellValue As String
+    
+    On Error Resume Next
+    Set cell = ws.Cells(rowIndex, ColIndex)
+    cellValue = Trim$(CStr(cell.Value))
+    On Error GoTo 0
+    
+    If cell Is Nothing Then Exit Sub
+
+    If cellValue = "" Then
+        cell.Interior.Color = vbYellow
+        LogError sheetName, colName, rowIndex, errMsg
+    Else
+        cell.Interior.ColorIndex = xlNone
+        ClearSpecificError sheetName, colName, rowIndex
+    End If
+End Sub
+
+'====================================================================
+'  SAFE LAST USED ROW FINDER
+'====================================================================
+Private Function GetLastUsedRowSafe(ByVal ws As Worksheet, ByVal minRow As Long) As Long
+    Dim f As Range
+    On Error Resume Next
+    Set f = ws.Cells.Find(What:="*", LookIn:=xlFormulas, _
+                          SearchOrder:=xlByRows, SearchDirection:=xlPrevious)
+    On Error GoTo 0
+
+    If f Is Nothing Then
+        GetLastUsedRowSafe = minRow
+    ElseIf f.Row < minRow Then
+        GetLastUsedRowSafe = minRow
+    Else
+        GetLastUsedRowSafe = f.Row
+    End If
+End Function
+
+'====================================================================
+'  LAST DATA ROW FROM TWO COLUMNS
+'====================================================================
+Private Function LastDataRowInTwoCols(ByVal ws As Worksheet, _
+                                      ByVal col1 As Long, _
+                                      ByVal col2 As Long, _
+                                      ByVal headerRow As Long) As Long
+    Dim r1 As Long, r2 As Long
+
+    r1 = ws.Cells(ws.Rows.Count, col1).End(xlUp).Row
+    r2 = ws.Cells(ws.Rows.Count, col2).End(xlUp).Row
+
+    If r1 < headerRow + 1 Then r1 = headerRow
+    If r2 < headerRow + 1 Then r2 = headerRow
+
+    LastDataRowInTwoCols = Application.WorksheetFunction.Max(r1, r2)
+End Function
+
+'====================================================================
+'  AUTO-FILL LEASE AND MOVE DATES
+'====================================================================
+Private Sub AutoFillLeaseAndMoveDates(ws As Worksheet)
+    Dim headerRow As Long
+    Dim lastRow As Long
+    Dim moveInCol As Long, leaseSignCol As Long
+    Dim leaseFromCol As Long, leaseToCol As Long
+    Dim moveOutCol As Long, noticeCol As Long
+    Dim i As Long
+    
+    headerRow = 2
+    
+    moveInCol = GetColumnNumber(ws, "Move_In_Date", headerRow)
+    leaseSignCol = GetColumnNumber(ws, "Lease_Sign_Date", headerRow)
+    leaseFromCol = GetColumnNumber(ws, "Lease_From_Date", headerRow)
+    leaseToCol = GetColumnNumber(ws, "Lease_To_Date", headerRow)
+    moveOutCol = GetColumnNumber(ws, "Move_Out_Date", headerRow)
+    noticeCol = GetColumnNumber(ws, "Notice_Date", headerRow)
+    
+    If moveInCol * leaseSignCol * leaseFromCol * leaseToCol = 0 Then Exit Sub
+    
+    lastRow = Application.WorksheetFunction.Max( _
+        ws.Cells(ws.Rows.Count, moveInCol).End(xlUp).Row, _
+        ws.Cells(ws.Rows.Count, leaseFromCol).End(xlUp).Row, _
+        ws.Cells(ws.Rows.Count, moveOutCol).End(xlUp).Row)
+    
+    If lastRow <= headerRow Then Exit Sub
+    
+    For i = headerRow + 1 To lastRow
+        If IsEmpty(ws.Cells(i, leaseSignCol).Value) And Not IsEmpty(ws.Cells(i, moveInCol).Value) Then
+            ws.Cells(i, leaseSignCol).Value = ws.Cells(i, moveInCol).Value
+        End If
+        
+        If IsEmpty(ws.Cells(i, leaseToCol).Value) And Not IsEmpty(ws.Cells(i, leaseFromCol).Value) Then
+            ws.Cells(i, leaseToCol).Value = DateAdd("yyyy", 1, ws.Cells(i, leaseFromCol).Value)
+        End If
+        
+        If noticeCol > 0 And moveOutCol > 0 Then
+            If IsEmpty(ws.Cells(i, noticeCol).Value) And IsDate(ws.Cells(i, moveOutCol).Value) Then
+                ws.Cells(i, noticeCol).Value = DateAdd("m", -1, ws.Cells(i, moveOutCol).Value)
+            End If
+        End If
+    Next i
+End Sub
+
+'====================================================================
+'  FIND COLUMN BY HEADER NAME
+'====================================================================
+Private Function GetColumnNumber(ws As Worksheet, headerName As String, headerRow As Long) As Long
+    Dim cell As Range
+    On Error Resume Next
+    Set cell = ws.Rows(headerRow).Find(What:=headerName, LookIn:=xlValues, LookAt:=xlWhole, MatchCase:=False)
+    If Not cell Is Nothing Then GetColumnNumber = cell.Column
+    On Error GoTo 0
+End Function
+
+'====================================================================
+'  PUBLIC SUB: MANUAL VALIDATION TRIGGER
+'====================================================================
+Public Sub ValidateETLTenantSheet()
+    Dim ws As Worksheet
+    Set ws = Me
+    
+    Dim lastRow As Long
+    Dim i As Long
+    Dim sheetName As String
+    Dim statusValue As Variant
+    
+    sheetName = ws.name
+    
+    ' Find the last row based on Property_Code column (Column A)
+    On Error Resume Next
+    lastRow = ws.Cells(ws.Rows.Count, 1).End(xlUp).Row
+    On Error GoTo 0
+    
+    ' If nothing found or only headers, exit
+    If lastRow < 3 Then Exit Sub
+    
+    ' Clear old highlights only in the actual data range
+    ws.Range("B3:AI" & lastRow).Interior.ColorIndex = xlNone
+    
+    ' Validate each row - ONLY if Property_Code (Column A) has data
+    For i = 3 To lastRow
+        If Trim$(ws.Cells(i, 1).Value & "") <> "" Then
+            
+            ' Tenant_Code (Column B = 2) & Ext_Ref_Tenant_Id (Column G = 7) Logic
+            Dim tenantCode As String
+            Dim extRefTenantId As String
+            
+            tenantCode = Trim$(ws.Cells(i, 2).Value & "")
+            extRefTenantId = Trim$(ws.Cells(i, 7).Value & "")
+            
+            ' If BOTH are blank, highlight both
+            If tenantCode = "" And extRefTenantId = "" Then
+                ws.Cells(i, 2).Interior.Color = vbYellow
+                ws.Cells(i, 7).Interior.Color = vbYellow
+                LogError sheetName, "Tenant_Code", i, "Tenant_Code cannot be blank when Ext_Ref_Tenant_Id is also blank"
+                LogError sheetName, "Ext_Ref_Tenant_Id", i, "Ext_Ref_Tenant_Id cannot be blank when Tenant_Code is also blank"
+            Else
+                ' If at least one has value, clear both highlights and errors
+                ws.Cells(i, 2).Interior.ColorIndex = xlNone
+                ws.Cells(i, 7).Interior.ColorIndex = xlNone
+                ClearSpecificError sheetName, "Tenant_Code", i
+                ClearSpecificError sheetName, "Ext_Ref_Tenant_Id", i
+            End If
+            
+            ' Validate all other required fields
+            ValidateRequiredCell ws, sheetName, i, 3, "Unit_Code", "Unit_Code cannot be blank"
+            ValidateRequiredCell ws, sheetName, i, 4, "Status", "Status cannot be blank"
+            ValidateRequiredCell ws, sheetName, i, 5, "First_Name", "First_Name cannot be blank"
+            ValidateRequiredCell ws, sheetName, i, 6, "Last_Name", "Last_Name cannot be blank"
+            ValidateRequiredCell ws, sheetName, i, 16, "Address1", "Address1 cannot be blank"
+            ValidateRequiredCell ws, sheetName, i, 18, "City", "City cannot be blank"
+            ValidateRequiredCell ws, sheetName, i, 19, "State", "State cannot be blank"
+            ValidateRequiredCell ws, sheetName, i, 20, "Zipcode", "Zipcode cannot be blank"
+            ValidateRequiredCell ws, sheetName, i, 33, "Lease_From_Date", "Lease_From_Date cannot be blank"
+            ValidateRequiredCell ws, sheetName, i, 34, "Lease_To_Date", "Lease_To_Date cannot be blank"
+            
+            ' Special validation for Move_Out_Date - only validate if Status is NOT 0
+            statusValue = ws.Cells(i, 4).Value
+            If statusValue <> 0 Then
+                ValidateRequiredCell ws, sheetName, i, 35, "Move_Out_Date", "Move_Out_Date cannot be blank"
+            Else
+                ' If Status is 0, clear any existing highlight and error
+                ws.Cells(i, 35).Interior.ColorIndex = xlNone
+                ClearSpecificError sheetName, "Move_Out_Date", i
+            End If
+        End If
+    Next i
+End Sub
+
+'====================================================================
+'  MANUAL CLEAR ALL HIGHLIGHTS
+'====================================================================
+Sub ClearAllValidationHighlights()
+    Dim ws As Worksheet
+    Dim lastRow As Long
+    
+    Set ws = ActiveSheet
+    lastRow = GetLastUsedRowSafe(ws, 3)
+    
+    If lastRow >= 3 Then
+        ws.Range("B3:AI" & lastRow).Interior.ColorIndex = xlNone
+        MsgBox "All validation highlights cleared.", vbInformation
+    End If
+End Sub
+
+
+
+

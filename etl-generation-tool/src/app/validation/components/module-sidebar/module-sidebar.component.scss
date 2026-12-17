@@ -1,0 +1,455 @@
+/*
+ * The single module list in the dashboard's sticky left column, under the Project nav.
+ *
+ * Design rules applied here (WCAG 2.2 AA + common design-system guidance):
+ *  - rows are 38px tall (target size minimum is 24px);
+ *  - status is never colour alone: every state has its own glyph/shape, a tooltip and visually-hidden text;
+ *  - state indicators have at least 3:1 contrast against their background, text at least 4.5:1;
+ *  - blue = file readiness (before a run), green / amber / red = validation outcome (after a run).
+ */
+:host {
+  display: block;
+  position: relative;
+}
+
+.module-sidebar {
+  /* Positioned so the visually-hidden status text is clipped with the (scrolling) strip. */
+  position: relative;
+  padding: 1rem 0.75rem 1.25rem;
+}
+
+.module-sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0 0.5rem;
+}
+
+/* Same section heading as "Project" above it (primary-nav-heading) */
+.module-sidebar-title {
+  margin: 0;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.module-sidebar-summary {
+  flex-shrink: 0;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.3;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.module-sidebar-hint {
+  margin: 0.35rem 0 0;
+  padding: 0 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.module-sidebar-lock {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.65rem 0 0;
+  padding: 0.6rem 0.65rem;
+  border-radius: var(--radius-control);
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  color: var(--warning-text);
+  font-size: 0.75rem;
+  line-height: 1.4;
+
+  a {
+    color: inherit;
+    font-weight: 700;
+    text-decoration: underline;
+  }
+}
+
+.module-sidebar-lock-icon {
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+}
+
+.module-sidebar-group {
+  margin-top: 0.75rem;
+
+  & + & {
+    margin-top: 0.25rem;
+  }
+}
+
+.module-sidebar-group-label {
+  margin: 0 0 0.3rem;
+  padding: 0 0.5rem;
+  font-size: 0.625rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  /* #64748b on white = 4.8:1 (the old #94a3b8 was only 2.6:1) */
+  color: var(--text-muted);
+}
+
+/* group heading with an arrow that hides / shows its modules (same look as the ETL Generation sidebar groups) */
+.module-sidebar-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 38px;
+  margin: 0 0 0.1rem;
+  /* Left padding = primary-nav-link padding + its 3px bar, so the group icon lines up with the Project icons */
+  padding: 0.45rem 0.6rem 0.45rem calc(0.75rem + 3px);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  font: inherit;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.3;
+  color: var(--body-color);
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--surface-alt);
+    color: var(--primary);
+
+    .module-sidebar-group-icon {
+      color: var(--primary);
+    }
+  }
+
+  &:focus-visible {
+    outline: 0;
+    box-shadow: var(--focus-ring);
+  }
+}
+
+.module-sidebar-group-icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: color 0.12s var(--ease-ui);
+}
+
+.module-sidebar-group-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.module-sidebar-chevron {
+  flex-shrink: 0;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-right: 0.2rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+
+  &.open {
+    transform: rotate(45deg);
+  }
+}
+
+.module-sidebar-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+
+  &--closed {
+    display: none;
+  }
+}
+
+.module-link {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 38px;
+  /* Indented under the group heading, like the module rows in the ETL Generation sidebar */
+  padding: 0.45rem 0.6rem 0.45rem 1.75rem;
+  border-radius: var(--radius-control);
+  border-left: 3px solid transparent;
+  color: var(--body-color);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none;
+  transition:
+    background 0.12s var(--ease-ui),
+    color 0.12s var(--ease-ui);
+
+  &:hover:not(.module-link--locked):not(.module-link--active) {
+    background: var(--surface-alt);
+    color: var(--primary);
+  }
+
+  &:focus-visible {
+    outline: var(--vt-focus-ring);
+    outline-offset: -2px;
+  }
+
+  /* Current module: tint + left bar + bold (three cues, not colour alone) */
+  &--active {
+    background: var(--nav-active-bg);
+    border-left-color: var(--primary);
+    border-radius: 0 var(--radius-control) var(--radius-control) 0;
+    color: var(--primary);
+    font-weight: 700;
+  }
+
+  &--locked {
+    color: var(--text-muted);
+    cursor: not-allowed;
+  }
+}
+
+.module-link-icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: color 0.12s var(--ease-ui);
+}
+
+.module-link:hover:not(.module-link--locked) .module-link-icon,
+.module-link--active .module-link-icon {
+  color: var(--primary);
+}
+
+.module-link--locked .module-link-icon {
+  color: var(--text-muted);
+}
+
+.module-link-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- Status dot ------------------------------------------------------------------------------- */
+.module-link-dot {
+  position: relative;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.6875rem;
+  font-weight: 800;
+  line-height: 1;
+  color: #fff;
+  /* Default = not started: hollow ring, var(--text-muted) is 3.4:1 on white */
+  border: 2px solid var(--text-muted);
+  background: transparent;
+
+  /* Before a run (blue family): half-filled = in progress, solid with a play triangle = ready to run */
+  &[data-state='partial'] {
+    border-color: var(--primary);
+    background: linear-gradient(90deg, var(--primary) 50%, #fff 50%);
+  }
+
+  &[data-state='ready'] {
+    background: var(--primary);
+    border-color: var(--primary);
+
+    &::after {
+      content: '';
+      width: 0;
+      height: 0;
+      margin-left: 2px;
+      border-style: solid;
+      border-width: 3.5px 0 3.5px 6px;
+      border-color: transparent transparent transparent #fff;
+    }
+  }
+
+  /* After a run: glyph + colour, all >= 4.5:1 against the white glyph */
+  &[data-state='pass'] {
+    background: var(--success);
+    border-color: var(--success);
+
+    &::after {
+      content: '✓';
+    }
+  }
+
+  &[data-state='warning'] {
+    background: var(--warning);
+    border-color: var(--warning);
+
+    &::after {
+      content: '!';
+    }
+  }
+
+  &[data-state='error'] {
+    background: var(--danger);
+    border-color: var(--danger);
+
+    &::after {
+      content: '✕';
+    }
+  }
+}
+
+/* The dot sits on the active row's tint; keep the hollow ring visible there */
+.module-link--active .module-link-dot[data-state='none'] {
+  background: #fff;
+}
+
+/* ---- Status key ------------------------------------------------------------------------------- */
+.module-sidebar-legend {
+  margin: 1.25rem 0.5rem 0;
+  padding: 0.75rem 0 0;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.35rem;
+  }
+
+  ul + ul {
+    margin-top: 0.35rem;
+    padding-top: 0.35rem;
+    border-top: 1px dashed var(--border-subtle);
+  }
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .module-link-dot {
+    width: 14px;
+    height: 14px;
+    border-width: 1.5px;
+    font-size: 0.5625rem;
+
+    &[data-state='ready']::after {
+      margin-left: 1px;
+      border-width: 2.75px 0 2.75px 5px;
+    }
+  }
+}
+
+.module-sidebar-legend-title {
+  margin: 0 0 0.45rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Narrow screens: a horizontally scrolling strip above the content instead of a column (shell sidebar stacks at 768px). */
+@media (max-width: 768px) {
+  :host {
+    position: static;
+  }
+
+  .module-sidebar {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.55rem var(--space-page-x);
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  .module-sidebar-head,
+  .module-sidebar-hint,
+  .module-sidebar-legend {
+    display: none;
+  }
+
+  .module-sidebar-lock {
+    margin: 0;
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .module-sidebar-group {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    flex: 0 0 auto;
+  }
+
+  .module-sidebar-group + .module-sidebar-group {
+    margin-top: 0;
+  }
+
+  .module-sidebar-group-toggle {
+    width: auto;
+    min-height: 0;
+    margin: 0;
+    padding: 0 0.25rem;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .module-sidebar-chevron {
+    display: none;
+  }
+
+  .module-sidebar-list,
+  .module-sidebar-list--closed {
+    display: flex;
+    gap: 0.35rem;
+  }
+
+  .module-link {
+    min-height: 36px;
+    border-left: none;
+    border: 1px solid var(--tab-border);
+    border-radius: 999px;
+    padding: 0.3rem 0.75rem;
+    white-space: nowrap;
+
+    &--active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+
+      .module-link-icon {
+        color: #fff;
+      }
+
+      /* On the solid blue pill the dots need a white edge to stay visible */
+      .module-link-dot {
+        box-shadow: 0 0 0 2px #fff;
+      }
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .module-link,
+  .module-link-icon {
+    transition: none;
+  }
+}

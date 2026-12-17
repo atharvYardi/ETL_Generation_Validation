@@ -1,0 +1,143 @@
+Attribute VB_Name = "Sheet2"
+Attribute VB_Base = "0{00020820-0000-0000-C000-000000000046}"
+Attribute VB_GlobalNameSpace = False
+Attribute VB_Creatable = False
+Attribute VB_PredeclaredId = True
+Attribute VB_Exposed = True
+Attribute VB_TemplateDerived = False
+Attribute VB_Customizable = True
+Sub Run_ETL_Based_On_Checkboxes()
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets("Resident_Filter")
+    Dim doResident As Boolean
+    Dim doRoommate As Boolean
+    doResident = CBool(ws.Range("Z1").Value)
+    doRoommate = CBool(ws.Range("Z2").Value)
+    '----------------------------------------
+    ' IF NO OPTION SELECTED
+    '----------------------------------------
+    If doResident = False And doRoommate = False Then
+        MsgBox "Please select at least one option: Resident or Roommate.", vbExclamation
+        Exit Sub
+    End If
+    '----------------------------------------
+    ' RUN SELECTED OPERATIONS
+    '----------------------------------------
+    Application.ScreenUpdating = False
+    Call Clear_Error_Tracking
+    Call ClearAllHighlighting
+    If doResident Then
+        Call Pull_Mapped_Columns_To_ETL_Tenant
+        Call Sheet15.ValidateETLTenantSheet
+    End If
+    If doRoommate Then
+        Call Pull_ResRoommates_Full_WithNames
+        Call Sheet20.Validate_ResRoommates
+    End If
+    Application.ScreenUpdating = True
+    'MsgBox "Processing completed based on selected checkboxes.", vbInformation
+End Sub
+Sub Clear_ETL_Templates_Based_On_Checkboxes()
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets("Resident_Filter")
+    Dim doResident As Boolean
+    Dim doRoommate As Boolean
+    ' Read checkbox values
+    doResident = CBool(ws.Range("Z1").Value)   ' Resident template
+    doRoommate = CBool(ws.Range("Z2").Value)   ' Roommate template
+    ' If none selected
+    If Not doResident And Not doRoommate Then
+        MsgBox "Please select at least one option (Resident or Roommate) before clearing.", vbExclamation
+        Exit Sub
+    End If
+    Application.ScreenUpdating = False
+    Application.EnableEvents = False
+    '===========================
+    ' CLEAR BASED ON SELECTION
+    '===========================
+    If doResident Then
+        Call Clear_ETL_ResTenants   ' Clears + hides ETL_ResTenants
+    End If
+    If doRoommate Then
+        Call Clear_ETL_ResRoommates ' Clears + hides ETL_ResRoommates
+    End If
+    Application.ScreenUpdating = True
+    Application.EnableEvents = True
+    MsgBox "Cleared ETL templates successfully.", vbInformation
+End Sub
+Sub ClearResident_Filter()
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets("Resident_Filter")  ' <-- Updated sheet name
+    ' Clear contents from specified merged cells
+    ws.Range("C8:K8").ClearContents
+    ws.Range("C13:K13").ClearContents
+    ws.Range("C18:K18").ClearContents
+    ws.Range("E22:F22").ClearContents
+End Sub
+Sub Generate_Selected_CSVs()
+    Dim ws As Worksheet
+    Dim runTenant As Boolean
+    Dim runRoommate As Boolean
+    Set ws = ThisWorkbook.Sheets("Resident_Filter")
+    ' Checkbox values (TRUE/FALSE stored in cells)
+    runTenant = CBool(ws.Range("Z1").Value)
+    runRoommate = CBool(ws.Range("Z2").Value)
+    '--- Nothing selected ---
+    If runTenant = False And runRoommate = False Then
+        MsgBox "Please select at least one checkbox: Tenant or Roommate.", vbExclamation
+        Exit Sub
+    End If
+    '--- Run Tenant CSV ---
+    If runTenant Then
+        Call Generate_ETL_ResTenants_CSV_Direct
+    End If
+    '--- Run Roommate CSV ---
+    If runRoommate Then
+        Call Generate_ETL_ResRoommates_CSV_Direct
+    End If
+    'MsgBox "Selected CSV files have been generated successfully.", vbInformation
+End Sub
+'Option Explicit
+'========================================================
+' Clear all cell highlighting before validation
+' Clears: ETL_ResTenants and ETL_ResRoommates
+' Call this BEFORE running your validation code
+'========================================================
+Sub ClearAllHighlighting()
+    Dim ws As Worksheet
+    Dim sheetNames As Variant
+    Dim sName As Variant
+    Dim lastRow As Long, lastCol As Long
+    Dim dataRange As Range
+    On Error GoTo ErrHandler
+    Application.ScreenUpdating = False
+    ' Sheets to clear
+    sheetNames = Array("ETL_ResTenants", "ETL_ResRoommates")
+    ' Loop through each sheet
+    For Each sName In sheetNames
+        ' Check if sheet exists
+        On Error Resume Next
+        Set ws = ThisWorkbook.Sheets(CStr(sName))
+        On Error GoTo ErrHandler
+        If Not ws Is Nothing Then
+            ' Find the last used row and column
+            lastRow = ws.Cells(ws.Rows.Count, 1).End(xlUp).Row
+            lastCol = ws.Cells(1, ws.Columns.Count).End(xlToLeft).Column
+            ' Make sure we have data to clear
+            If lastRow < 3 Then lastRow = 3
+            If lastCol < 1 Then lastCol = 1
+            ' Define the data range (starting from row 3 to preserve headers)
+            Set dataRange = ws.Range(ws.Cells(3, 1), ws.Cells(lastRow, lastCol))
+            ' Clear all interior colors (background highlighting)
+            dataRange.Interior.ColorIndex = xlNone
+            ' Clear all font colors (reset to default black)
+            dataRange.Font.ColorIndex = xlAutomatic
+            Set ws = Nothing
+        End If
+    Next sName
+    Application.ScreenUpdating = True
+    Exit Sub
+ErrHandler:
+    Application.ScreenUpdating = True
+    MsgBox "Error clearing highlighting: " & Err.Description, vbCritical
+End Sub

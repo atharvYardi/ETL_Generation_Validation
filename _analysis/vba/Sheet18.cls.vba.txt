@@ -1,0 +1,680 @@
+Attribute VB_Name = "Sheet18"
+Attribute VB_Base = "0{00020820-0000-0000-C000-000000000046}"
+Attribute VB_GlobalNameSpace = False
+Attribute VB_Creatable = False
+Attribute VB_PredeclaredId = True
+Attribute VB_Exposed = True
+Attribute VB_TemplateDerived = False
+Attribute VB_Customizable = True
+Sub Generate_ETL_AffUnits_Sheet()
+    On Error GoTo ErrHandler
+    
+    Dim wbThis As Workbook, wbCompliance As Workbook
+    Dim wbRentRoll As Workbook, wbSSN As Workbook
+    Dim wsETL As Worksheet
+    Dim wsAMI As Worksheet
+    Dim wsRentRoll As Worksheet
+    Dim wsPivot As Worksheet
+    
+    Dim hasRentRoll As Boolean
+    Dim hasSSN As Boolean
+    hasRentRoll = True
+    hasSSN = True
+
+    Dim filePathCompliance As String
+    Dim filePathRentRoll As String
+    Dim filePathSSN As String
+    
+    Dim propertyCode As String
+    
+    Dim lastRowAMI As Long, lastRowAMIColA As Long
+    Dim lastRowRentRoll As Long, lastRowPivot As Long
+    Dim destRow As Long
+    Dim i As Long
+    
+    Dim colTenantNameRR As Long, colUnitCodeRR As Long
+    Dim tenantNameRR As String, unitCodeRR As String
+    Dim tenantLast As String, tenantFirst As String
+    
+    Dim dictSSN As Object
+    Dim dictBldg As Object
+    
+    Dim keyName As String
+    Dim unitCodeClean As String
+    
+    Dim headerRowPivot As Long: headerRowPivot = 3
+    
+    Dim typeResCol As Long, firstNameCol As Long, lastNameCol As Long, affUnitCol As Long
+    
+    Dim arrTenantNameHeaders As Variant
+    Dim arrUnitCodeHeaders As Variant
+    
+    Dim wsSourceAMI As Worksheet
+    Dim uaColAMI As Long
+    Dim colIsMobility As Long, colIsHearing As Long, colIsVision As Long
+    
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    
+    Set wbThis = ThisWorkbook
+    Set wsETL = wbThis.Sheets("ETL_AffUnits")
+    
+    ' Get file paths
+    filePathCompliance = GetFirstNonEmptyPath(wbThis.Sheets("AffUnit_Filter").Range("C8:V8"))
+    If filePathCompliance = "" Or Dir(filePathCompliance) = "" Then
+        MsgBox "Invalid or missing Compliance file path.", vbExclamation
+        GoTo CleanExit
+    End If
+    
+    ' Rent Roll file path (optional)
+    filePathRentRoll = GetFirstNonEmptyPath(wbThis.Sheets("AffUnit_Filter").Range("C13:N13"))
+    If filePathRentRoll = "" Or Dir(filePathRentRoll) = "" Then
+        hasRentRoll = False
+    Else
+        hasRentRoll = True
+    End If
+    
+    ' SSN Extract file path (optional)
+    filePathSSN = GetFirstNonEmptyPath(wbThis.Sheets("AffUnit_Filter").Range("C18:N18"))
+    If filePathSSN = "" Or Dir(filePathSSN) = "" Then
+        hasSSN = False
+    Else
+        hasSSN = True
+    End If
+
+    
+    ' Open compliance workbook
+    Set wbCompliance = Workbooks.Open(filePathCompliance)
+    On Error Resume Next
+    Set wsSourceAMI = wbCompliance.Sheets("AMI & Unit Type Mapping")
+    On Error GoTo 0
+    If wsSourceAMI Is Nothing Then
+        MsgBox "'AMI & Unit Type Mapping' sheet not found in Compliance workbook.", vbCritical
+        wbCompliance.Close False
+        GoTo CleanExit
+    End If
+    
+    ' Find Property Code column in AMI sheet
+    Dim propertyCodeColAMI As Long
+    propertyCodeColAMI = FindHeaderColumn(wsSourceAMI, "Property Code", 1)
+
+    If propertyCodeColAMI = 0 Then
+        MsgBox "'Property Code' column not found in AMI & Unit Type Mapping sheet.", vbCritical
+        wbCompliance.Close False
+        GoTo CleanExit
+    End If
+    
+    ' Find Unit Code column in AMI sheet
+    Dim unitCodeColAMI As Long
+    unitCodeColAMI = FindHeaderColumn(wsSourceAMI, "Unit Code", 1)
+
+    If unitCodeColAMI = 0 Then
+        MsgBox "'Unit Code' column not found in AMI & Unit Type Mapping sheet.", vbCritical
+        wbCompliance.Close False
+        GoTo CleanExit
+    End If
+
+    
+    ' Find Utility Allowance column in AMI sheet
+    uaColAMI = FindHeaderColumn(wsSourceAMI, "Utility Allowance (UA)", 1)
+    If uaColAMI = 0 Then
+        MsgBox "'Utility Allowance (UA)' column not found in AMI & Unit Type Mapping sheet.", vbCritical
+        wbCompliance.Close False
+        GoTo CleanExit
+    End If
+    
+    ' Find Market Unit Rent column in AMI sheet
+    Dim marketRentColAMI As Long
+    marketRentColAMI = FindHeaderColumn(wsSourceAMI, "Market Unit Rent", 1)
+    If marketRentColAMI = 0 Then
+        MsgBox "'Market Unit Rent' column not found in AMI & Unit Type Mapping sheet.", vbCritical
+        wbCompliance.Close False
+        GoTo CleanExit
+    End If
+    
+    ' Find Bedrooms column in AMI sheet
+    Dim bedroomsColAMI As Long
+    bedroomsColAMI = FindHeaderColumn(wsSourceAMI, "Bedroom Size", 1)
+    
+    If bedroomsColAMI = 0 Then
+        MsgBox "'Bedroom Size' column not found in AMI & Unit Type Mapping sheet.", vbCritical
+        wbCompliance.Close False
+        GoTo CleanExit
+    End If
+    
+    ' Find Accessibilty column in AMI sheet
+    Dim accessibilityColAMI As Long
+    accessibilityColAMI = FindHeaderColumn(wsSourceAMI, "Accessibility (mobility, vision, hearing)", 1)
+    If accessibilityColAMI = 0 Then
+        MsgBox "'Accessibility' column not found in AMI & Unit Type Mapping sheet.", vbCritical
+        wbCompliance.Close False
+        GoTo CleanExit
+    End If
+    
+    colIsMobility = FindHeaderColumn(wsETL, "Is_Mobility_Impaired", 2)
+    colIsHearing = FindHeaderColumn(wsETL, "Is_Hearing_Impaired", 2)
+    colIsVision = FindHeaderColumn(wsETL, "Is_Visually_Impaired", 2)
+    
+    If colIsMobility = 0 Or colIsHearing = 0 Or colIsVision = 0 Then
+        MsgBox "One or more Accessibility columns not found in ETL_AffUnits sheet.", vbCritical
+        wbCompliance.Close False
+        GoTo CleanExit
+    End If
+
+    ' === Open optional Rent Roll workbook ===
+    If hasRentRoll Then
+        Set wbRentRoll = Workbooks.Open(filePathRentRoll)
+        Set wsRentRoll = wbRentRoll.Sheets(1)
+        ' Define headers variants for Rent Roll dynamic column search
+        arrTenantNameHeaders = Array("Name", "Tenant", "Tenant Name", "Resident", "Resident Name")
+        arrUnitCodeHeaders = Array("Unit", "Unit Code", "Unit Number", "Apt Nbr")
+        
+        ' Find Tenant Name and Unit Code columns in Rent Roll
+        colTenantNameRR = FindHeaderColumnDynamic(wsRentRoll, arrTenantNameHeaders)
+        colUnitCodeRR = FindHeaderColumnDynamic(wsRentRoll, arrUnitCodeHeaders)
+        If colTenantNameRR = 0 Or colUnitCodeRR = 0 Then
+            MsgBox "Unable to find Tenant Name or Unit Code columns in Rent Roll.", vbCritical
+            GoTo CleanExit
+        End If
+    End If
+    
+    ' === Open optional SSN workbook ===
+    Dim wsBaseline As Worksheet
+    Dim fullText As String
+    Dim contractNumber As String
+    If hasSSN Then
+        Set wbSSN = Workbooks.Open(filePathSSN)
+        On Error Resume Next
+        Set wsPivot = wbSSN.Sheets("Pivot")
+        Set wsBaseline = wbSSN.Sheets("Baseline")
+        On Error GoTo 0
+    
+        If wsPivot Is Nothing Or wsBaseline Is Nothing Then
+            MsgBox "Pivot or Baseline sheet missing in SSN workbook. Alternate_Id and contract info will be skipped.", vbInformation
+            hasSSN = False
+        End If
+        
+        fullText = CStr(wsBaseline.Range("A1").Value)
+    
+        If Len(fullText) >= 213 Then ' 203 + 11 - 1 = 213
+            contractNumber = Mid(fullText, 203, 11)
+            'Debug.Print "Extracted Contract Number: " & contractNumber
+        Else
+            MsgBox "Baseline A1 cell doesn't contain enough characters to extract contract number.", vbCritical
+            GoTo CleanExit
+        End If
+        typeResCol = FindHeaderColumn(wsPivot, "Type of Resident", headerRowPivot)
+        firstNameCol = FindHeaderColumn(wsPivot, "First Name", headerRowPivot)
+        lastNameCol = FindHeaderColumn(wsPivot, "Last Name", headerRowPivot)
+        affUnitCol = FindHeaderColumn(wsPivot, "Aff Unit", headerRowPivot)
+        If typeResCol = 0 Or firstNameCol = 0 Or lastNameCol = 0 Or affUnitCol = 0 Then
+            MsgBox "One or more required headers not found in SSN Extract 'Pivot' sheet.", vbCritical
+            GoTo CleanExit
+        End If
+        
+        ' Create dictionary for SSN residents filtered by Head of Household
+        Set dictSSN = CreateObject("Scripting.Dictionary")
+        lastRowPivot = wsPivot.Cells(wsPivot.Rows.Count, lastNameCol).End(xlUp).Row
+    
+        For i = headerRowPivot + 1 To lastRowPivot
+            If Trim(wsPivot.Cells(i, typeResCol).Value) = "Head of household" Then
+                Dim fName As String, lName As String, affUnitVal As String, nameKey As String
+                fName = Trim(wsPivot.Cells(i, firstNameCol).Value)
+                lName = Trim(wsPivot.Cells(i, lastNameCol).Value)
+                affUnitVal = Trim(wsPivot.Cells(i, affUnitCol).Value)
+                nameKey = LCase(lName) & "|" & LCase(fName)
+                If Not dictSSN.Exists(nameKey) Then
+                    dictSSN.Add nameKey, affUnitVal
+                    'Debug.Print "Adding to dictSSN: key = '" & nameKey & "', value = '" & affUnitVal & "'"
+                End If
+            End If
+        Next i
+
+    End If
+
+    wsETL.Visible = xlSheetVisible
+    ' Clear existing data from ETL_AffUnits from row 3 down
+    wsETL.Rows("3:" & wsETL.Rows.Count).ClearContents
+    
+    Dim colUA_ETL As Long
+    colUA_ETL = FindHeaderColumn(wsETL, "Utility_Allowance", 2)
+    
+    ' Force Utility_Allowance column to treat everything as text
+    If colUA_ETL > 0 Then
+        wsETL.Columns(colUA_ETL).NumberFormat = "@"
+    End If
+
+
+' === Start populating ETL_AffUnits from Compliance ===
+lastRowAMI = wsSourceAMI.Cells(wsSourceAMI.Rows.Count, "A").End(xlUp).Row
+destRow = 3
+
+For i = 2 To lastRowAMI
+    Dim unitCode As String
+    Dim bedrooms As Variant
+    Dim cleanedUnitCode As String
+    Dim altId As String
+    
+    unitCode = Trim(CStr(wsSourceAMI.Cells(i, unitCodeColAMI).Value))
+    cleanedUnitCode = CleanUnitCode(unitCode)
+    bedrooms = wsSourceAMI.Cells(i, bedroomsColAMI).Value
+    
+    ' Skip if unit code is blank
+    If cleanedUnitCode <> "" Then
+        ' Write Unit_Code
+        wsETL.Cells(destRow, FindHeaderColumn(wsETL, "Unit_Code", 2)).Value = cleanedUnitCode
+        
+        ' Write Bedrooms
+        wsETL.Cells(destRow, FindHeaderColumn(wsETL, "Bedrooms", 2)).Value = bedrooms
+
+        ' Write Property_Code (from AMI sheet)
+        wsETL.Cells(destRow, FindHeaderColumn(wsETL, "Property_Code", 2)).Value = _
+                wsSourceAMI.Cells(i, propertyCodeColAMI).Value
+
+        ' Write Utility Allowance directly from wsSourceAMI
+'        wsETL.Cells(destRow, FindHeaderColumn(wsETL, "Utility_Allowance", 2)).Value = wsSourceAMI.Cells(i, uaColAMI).Value
+
+        wsETL.Cells(destRow, colUA_ETL).Value = _
+        CleanCurrencyToInteger(wsSourceAMI.Cells(i, uaColAMI).Value)
+
+         ' === Accessibility logic ===
+        Dim accessibilityVal As String
+        accessibilityVal = Trim(wsSourceAMI.Cells(i, accessibilityColAMI).Value)
+        
+        If accessibilityVal <> "" Then
+            If InStr(1, accessibilityVal, "Mobility", vbTextCompare) > 0 Then
+                wsETL.Cells(destRow, colIsMobility).Value = "Y"
+            End If
+
+            If InStr(1, accessibilityVal, "Hearing", vbTextCompare) > 0 Then
+                wsETL.Cells(destRow, colIsHearing).Value = "Y"
+            End If
+
+            If InStr(1, accessibilityVal, "Vision", vbTextCompare) > 0 Then
+                wsETL.Cells(destRow, colIsVision).Value = "Y"
+            End If
+        End If
+
+        destRow = destRow + 1
+    End If
+Next i
+
+' --- NEW CODE START ---
+If hasRentRoll And hasSSN Then
+    Dim dictUnitToTenant As Object
+    Dim lastRowETL As Long
+    Dim colUnitETL As Long, colTenantRR As Long, colAlternateIdETL As Long
+    
+    Set dictUnitToTenant = CreateObject("Scripting.Dictionary")
+    
+    ' Get last row of ETL_AffUnits (assuming Unit_Code column is always filled)
+    colUnitETL = FindHeaderColumn(wsETL, "Unit_Code", 2)
+    colAlternateIdETL = FindHeaderColumn(wsETL, "Alternate_Id", 2)
+    If colUnitETL = 0 Or colAlternateIdETL = 0 Then
+        MsgBox "Unit_Code or Alternate_Id column not found in ETL_AffUnits sheet.", vbCritical
+        GoTo CleanExit
+    End If
+    
+    ' Build dictionary Unit_Code -> Tenant Name from Rent Roll
+    lastRowRentRoll = wsRentRoll.Cells(wsRentRoll.Rows.Count, colUnitCodeRR).End(xlUp).Row
+    
+    For i = 2 To lastRowRentRoll
+        Dim rrUnitCode As String
+        Dim rrTenantName As String
+        
+        rrUnitCode = CleanUnitCode(Trim(wsRentRoll.Cells(i, colUnitCodeRR).Value))
+        rrTenantName = Trim(wsRentRoll.Cells(i, colTenantNameRR).Value)
+        
+        If rrUnitCode <> "" And rrTenantName <> "" Then
+            If Not dictUnitToTenant.Exists(rrUnitCode) Then
+                dictUnitToTenant.Add rrUnitCode, rrTenantName
+                'Debug.Print "Adding to dictUnitToTenant: key = '" & rrUnitCode & "', value = '" & rrTenantName & "'"
+    
+            End If
+        End If
+    Next i
+    
+    ' Assign Alternate_Id in ETL by matching tenant names via unit code
+    lastRowETL = wsETL.Cells(wsETL.Rows.Count, colUnitETL).End(xlUp).Row
+    
+    For i = 3 To lastRowETL
+        Dim etlUnitCode As String
+        Dim tenantNameLookup As String
+        Dim tenantLastName As String, tenantFirstName As String
+        Dim altIdVal As String
+        Dim commaPos As Long
+        'Dim keyName As String
+        
+        etlUnitCode = CleanUnitCode(Trim(wsETL.Cells(i, colUnitETL).Value))
+        altIdVal = ""
+        
+        If dictUnitToTenant.Exists(etlUnitCode) Then
+            tenantNameLookup = dictUnitToTenant(etlUnitCode)
+            
+            ' Parse tenant name: Lastname, Firstname(s)
+            commaPos = InStr(tenantNameLookup, ",")
+            If commaPos > 0 Then
+                tenantLastName = Trim(Left(tenantNameLookup, commaPos - 1))
+                tenantFirstName = Trim(Mid(tenantNameLookup, commaPos + 1))
+            Else
+                tenantLastName = tenantNameLookup
+                tenantFirstName = ""
+            End If
+            
+            ' ?? Clean middle initial if present
+            Dim nameParts() As String
+            Dim lastPart As String
+            
+            nameParts = Split(tenantFirstName, " ")
+            
+            If UBound(nameParts) > 0 Then
+                lastPart = Trim(nameParts(UBound(nameParts)))
+            
+                If Len(lastPart) = 1 Or lastPart Like "[A-Za-z]." Then
+                    If UBound(nameParts) >= 1 Then
+                        ReDim Preserve nameParts(0 To UBound(nameParts) - 1)
+                        tenantFirstName = Join(nameParts, " ")
+                    End If
+                End If
+            End If
+            'Debug.Print "After cleaning first name: '" & tenantFirstName & "'"
+            
+            ' Create key after cleaning
+            keyName = LCase(tenantLastName) & "|" & LCase(tenantFirstName)
+    
+            'Debug.Print "Looking up key in dictSSN: '" & keyName & "' for Unit: " & etlUnitCode
+            
+            If dictSSN.Exists(keyName) Then
+                altIdVal = dictSSN(keyName)
+                'Debug.Print "Found Alternate_Id: " & altIdVal
+            Else
+                'Debug.Print "No SSN match for key: '" & keyName & "' (Unit: " & etlUnitCode & ")"
+            End If
+        Else
+           'Debug.Print "No tenant found for Unit: " & etlUnitCode
+        End If
+        
+        wsETL.Cells(i, colAlternateIdETL).Value = altIdVal
+    Next i
+End If
+' --- NEW CODE END ---
+
+' Populate Contract_Number only where Alternate_Id is present
+Dim colContractNumberETL As Long
+colContractNumberETL = FindHeaderColumn(wsETL, "Contract_Number", 2)
+
+Dim colContractRentETL As Long
+colContractRentETL = FindHeaderColumn(wsETL, "Contract_Rent", 2)
+
+
+For i = 3 To lastRowETL
+    If Trim(wsETL.Cells(i, colAlternateIdETL).Value) <> "" Then
+        wsETL.Cells(i, colContractNumberETL).Value = contractNumber
+         ' Populate Contract Rent from Compliance, matching by Unit_Code
+        Dim matchRow As Long
+        Dim currentUnitCode As String
+        currentUnitCode = wsETL.Cells(i, colUnitETL).Value
+        
+        ' Search for matching unit in Compliance (AMI) sheet
+        For matchRow = 2 To lastRowAMI
+            If CleanUnitCode(Trim(wsSourceAMI.Cells(matchRow, "C").Value)) = currentUnitCode Then
+                wsETL.Cells(i, colContractRentETL).Value = wsSourceAMI.Cells(matchRow, marketRentColAMI).Value
+                Exit For
+            End If
+        Next matchRow
+    Else
+        wsETL.Cells(i, colContractNumberETL).Value = "" ' Clear if no Alternate_Id
+        wsETL.Cells(i, colContractRentETL).Value = ""
+    End If
+Next i
+
+
+    ' Close opened workbooks without saving
+    If Not wbCompliance Is Nothing Then wbCompliance.Close False
+    If hasRentRoll And Not wbRentRoll Is Nothing Then wbRentRoll.Close False
+    If hasSSN And Not wbSSN Is Nothing Then wbSSN.Close False
+
+
+    wsETL.Columns.AutoFit
+    
+   MsgBox "ETL_AffUnits Excel file populated successfully."
+   
+CleanExit:
+    Application.DisplayAlerts = True
+    Application.ScreenUpdating = True
+    Exit Sub
+    
+ErrHandler:
+    MsgBox "Error: " & Err.Description, vbCritical
+    Resume CleanExit
+End Sub
+Function CleanCurrencyToInteger(valIn As Variant) As String
+    Dim s As String
+
+    ' Convert to string
+    s = CStr(valIn)
+
+    ' Remove formatting symbols
+    s = Replace(s, "$", "")
+    s = Replace(s, ",", "")
+    s = Trim(s)
+
+    ' If it's numeric, convert to integer (no decimals)
+    If IsNumeric(s) Then
+        s = CStr(Int(CDbl(s)))
+    End If
+
+    CleanCurrencyToInteger = s
+End Function
+
+
+' Helper to get first non-empty path from a horizontal range
+Function GetFirstNonEmptyPath(rng As Range) As String
+    Dim cell As Range
+    For Each cell In rng.Cells
+        If Trim(cell.Value) <> "" Then
+            GetFirstNonEmptyPath = Trim(cell.Value)
+            Exit Function
+        End If
+    Next cell
+    GetFirstNonEmptyPath = ""
+End Function
+
+
+' Helper: Find column number by header name, optional header row (default 1)
+Function FindHeaderColumn(ws As Worksheet, ByVal headerName As String, Optional headerRowStart As Long = 1, Optional headerRowEnd As Long = 20) As Long
+    Dim r As Long
+    Dim c As Long
+    Dim cellText As String
+    Dim lastCol As Long
+    Dim maxLastCol As Long
+
+    maxLastCol = 1 ' Initialize
+
+    ' Find max last column across all rows in the search range
+    For r = headerRowStart To headerRowEnd
+        lastCol = ws.Cells(r, ws.Columns.Count).End(xlToLeft).Column
+        If lastCol > maxLastCol Then maxLastCol = lastCol
+    Next r
+
+    'Debug.Print "Max last column found between rows " & headerRowStart & " and " & headerRowEnd & ": " & maxLastCol
+
+    ' Scan all rows and columns up to maxLastCol
+    For r = headerRowStart To headerRowEnd
+        'Debug.Print "Row " & r & " maxLastCol = " & maxLastCol
+        For c = 1 To maxLastCol
+            If Not IsError(ws.Cells(r, c).Value) Then
+                cellText = Replace(Replace(ws.Cells(r, c).Value, vbCr, ""), vbLf, "")
+                cellText = Trim(cellText)
+                
+                ' Exact match, case-insensitive
+                If StrComp(cellText, headerName, vbTextCompare) = 0 Then
+                    FindHeaderColumn = c
+                    Exit Function
+                End If
+            End If
+        Next c
+    Next r
+
+    FindHeaderColumn = 0
+End Function
+
+' Helper: Find first matching header column by checking multiple header names
+Function FindHeaderColumnDynamic(ws As Worksheet, headerNames As Variant, Optional headerRowStart As Long = 1, Optional headerRowEnd As Long = 20) As Long
+    Dim name As Variant
+    Dim colNum As Long
+    For Each name In headerNames
+        colNum = FindHeaderColumn(ws, name, headerRowStart, headerRowEnd)
+        If colNum <> 0 Then
+            FindHeaderColumnDynamic = colNum
+            Exit Function
+        End If
+    Next name
+    FindHeaderColumnDynamic = 0
+End Function
+
+
+' Helper: Clean Unit Code (trim spaces, uppercase, remove trailing spaces)
+Function CleanUnitCode(ByVal uCode As String) As String
+    Dim regEx As Object
+    ' Replace multiple spaces with single dash
+    Set regEx = CreateObject("VBScript.RegExp")
+    regEx.Pattern = "\s+"
+    regEx.Global = True
+    uCode = regEx.Replace(uCode, "-")
+    
+    ' Remove all special characters except letters, numbers, and dash
+    regEx.Pattern = "[^A-Za-z0-9\-]"
+    uCode = regEx.Replace(uCode, "")
+    
+    ' Remove duplicate dashes
+    regEx.Pattern = "-+"
+    uCode = regEx.Replace(uCode, "-")
+    
+    ' Remove leading or trailing dashes
+    Do While Left(uCode, 1) = "-"
+        uCode = Mid(uCode, 2)
+    Loop
+    Do While Right(uCode, 1) = "-"
+        uCode = Left(uCode, Len(uCode) - 1)
+    Loop
+
+    CleanUnitCode = uCode
+End Function
+
+'-------------------------------------------------
+' Macro: Generate ETL_AffUnit Excel (Overwrite if exists)
+'-------------------------------------------------
+Sub Generate_ETL_AffUnit_CSV_Direct()
+    On Error GoTo ErrHandler
+    
+    Dim wbThis As Workbook
+    Dim wsMain As Worksheet
+    Dim wsComm As Worksheet
+    Dim folderPath As String
+    Dim xlsxFullPath As String
+    Dim propertyCode As String
+    Dim lastRow As Long
+    Dim lastSlashPos As Long
+    Dim wasHidden As Boolean
+    Dim lastCell As Range
+    
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    
+    Set wbThis = ThisWorkbook
+    Set wsMain = wbThis.Sheets("AffUnit_Filter")
+    
+    '--- Get property code and folder path directly (no validation) ---
+    folderPath = Trim(wsMain.Range("C8").Value)
+    
+    lastSlashPos = InStrRev(folderPath, "\")
+    If lastSlashPos > 0 Then folderPath = Left(folderPath, lastSlashPos)
+    If Right(folderPath, 1) <> "\" Then folderPath = folderPath & "\"
+    
+    '--- Reference ETL_CommUnits sheet ---
+    On Error Resume Next
+    Set wsComm = wbThis.Sheets("ETL_AffUnits")
+    On Error GoTo 0
+    
+    If wsComm Is Nothing Then
+        MsgBox "ETL_AffUnits sheet not found.", vbCritical
+        GoTo CleanExit
+    End If
+    
+    propertyCode = Trim(wsComm.Range("A3").Value)
+    
+    '--- Remember if the sheet was hidden ---
+    wasHidden = (wsComm.Visible <> xlSheetVisible)
+    wsComm.Visible = xlSheetVisible
+    
+    '--- Check if there is any data ---
+    Set lastCell = wsComm.Cells.Find("*", SearchOrder:=xlByRows, SearchDirection:=xlPrevious)
+    
+    If lastCell Is Nothing Or lastCell.Row < 3 Then
+        MsgBox "No data to export for ETL Object AffUnit.", vbExclamation
+        GoTo RestoreVisibility
+    End If
+    
+    lastRow = lastCell.Row
+    
+    '--- Create temporary workbook for Excel ---
+    Dim wbTemp As Workbook, wsTemp As Worksheet
+    Set wbTemp = Workbooks.Add
+    Set wsTemp = wbTemp.Sheets(1)
+    
+    '--- Copy title (row 1) and headers (row 2) ---
+    wsComm.Rows("1:2").Copy wsTemp.Rows(1)
+    
+    '--- Copy data from row 3 onwards ---
+    wsComm.Rows("3:" & lastRow).Copy wsTemp.Rows(3)
+    
+    '--- Construct Excel path ---
+    xlsxFullPath = folderPath & "ETL_AffUnits_" & propertyCode & ".xlsx"
+    
+    '--- Delete existing Excel if exists ---
+    If Dir(xlsxFullPath) <> "" Then Kill xlsxFullPath
+    
+    '--- Save new Excel ---
+    wbTemp.SaveAs fileName:=xlsxFullPath, FileFormat:=xlOpenXMLWorkbook, CreateBackup:=False
+    wbTemp.Close SaveChanges:=False
+    
+    MsgBox "ETL_AffUnits Excel file generated successfully:" & vbCrLf & xlsxFullPath, vbInformation
+
+RestoreVisibility:
+    If wasHidden Then wsComm.Visible = xlSheetVeryHidden
+
+CleanExit:
+    Application.DisplayAlerts = True
+    Application.ScreenUpdating = True
+    Exit Sub
+
+ErrHandler:
+    MsgBox "Error: " & Err.Description, vbCritical
+    Resume RestoreVisibility
+End Sub
+
+Sub ClearFilterData()
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets("AffUnit_Filter")  ' <-- specify your sheet
+
+    ' Clear contents from specified merged cells
+    ws.Range("C8:K8").ClearContents
+    ws.Range("E22:F22").ClearContents
+    ws.Range("C13:N13").ClearContents
+    ws.Range("C18:N18").ClearContents
+End Sub
+
+Sub Clear_ETL_AffUnits()
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets("ETL_AffUnits")  ' Specify the sheet
+
+    ' Clear all data from row 3 downward
+    ws.Rows("3:" & ws.Rows.Count).ClearContents
+
+MsgBox "Cleared ETL templates successfully.", vbInformation
+    ' Hide the sheet
+    ws.Visible = xlSheetHidden
+End Sub
+
+

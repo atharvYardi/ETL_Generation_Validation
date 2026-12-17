@@ -1,0 +1,18 @@
+@if (ready() || !platform.platform().templateReady) {
+  <div class="setup-module-page">
+    @if (!platform.platform().templateReady) {
+      <section class="card-surface page-callout">
+        <p>Workbook template missing for {{ platform.platform().label }}.</p>
+      </section>
+    } @else if (activeModule(); as mod) {
+      <app-batch-module-workspace
+        [moduleId]="moduleId()"
+        [sectionLabel]="sectionLabel()"
+        [validateBusy]="validateBusy()"
+        (validateModule)="onValidateModule()"
+      />
+    }
+  </div>
+} @else {
+  <p class="page-loading">Loading…</p>
+}

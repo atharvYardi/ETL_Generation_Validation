@@ -1,0 +1,60 @@
+/* .tabs / .tab: nav-tabs look from the global styles */
+.set-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+  > div:first-child {
+    min-width: 0;
+    flex: 1 1 20rem;
+  }
+  &:last-child {
+    margin-bottom: 0;
+  }
+}
+.card-title {
+  margin: 0 0 0.25rem;
+  font-size: var(--font-size-section);
+  font-weight: var(--font-weight-bold);
+  color: var(--body-color);
+}
+.set-head > .card-title {
+  margin-bottom: 0;
+}
+.origin {
+  font-size: var(--font-size-small);
+  margin-top: 0.2rem;
+}
+.set-head .row-actions {
+  align-items: center;
+  flex-shrink: 0;
+}
+.alert {
+  margin-bottom: 0.75rem;
+}
+.simple-table.mapping-rows thead th:last-child {
+  width: 6.25rem;
+}
+.simple-table.preview th:last-child {
+  width: 11rem;
+}
+.empty {
+  text-align: center;
+  padding: 1rem;
+}
+.issue {
+  color: var(--danger);
+  font-size: var(--font-size-small);
+  padding-top: 0;
+  padding-left: calc(8px + 0.75rem);
+  white-space: normal;
+}
+/* keeps a row and its validation message visually together */
+.simple-table.mapping-rows tbody tr:has(+ tr.issue-row) td {
+  border-bottom-color: transparent;
+}
+.table-scroll {
+  max-height: 560px;
+}

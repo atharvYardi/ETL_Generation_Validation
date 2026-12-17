@@ -1,0 +1,508 @@
+Attribute VB_Name = "SecurityDeposit"
+Sub SelectSDFilePathC8_K8()
+    Dim filePath As String
+    Dim ws As Worksheet
+    Dim targetRange As Range
+    Dim wbSource As Workbook
+    Dim wsSource As Worksheet
+    Dim headerRow As Long, headerCol As Long
+    Dim lastRow As Long
+    Dim dict As Object
+    Dim cell As Range
+    Dim outputCell As Range
+    Dim v
+    ' Active sheet
+    Set ws = ActiveSheet
+    ' Merged range C8:K8
+    Set targetRange = ws.Range("C8:K8")
+    ' Open File Dialog
+    With Application.FileDialog(msoFileDialogFilePicker)
+        .Title = "Select a File"
+        .AllowMultiSelect = False
+        .Filters.Clear
+        .Filters.Add "Excel Files", "*.xls; *.xlsx; *.xlsm"
+        If .Show = -1 Then
+            filePath = .SelectedItems(1)
+            ' Paste full path
+            targetRange.Value = filePath
+            ' Alignment & formatting
+            targetRange.HorizontalAlignment = xlLeft
+            targetRange.VerticalAlignment = xlCenter
+            targetRange.WrapText = True
+            targetRange.Rows.AutoFit
+            ' Turn off alerts for background operations
+            Application.ScreenUpdating = False
+            Application.DisplayAlerts = False
+            ' Open the selected workbook
+            Set wbSource = Workbooks.Open(filePath)
+            ' You can change which sheet to use ? here it assumes the first sheet
+            Set wsSource = wbSource.Sheets(1)
+            ' Find header row and column for "Deposit Type"
+            headerRow = FindHeaderRowSD(wsSource, "Deposit Type")
+            headerCol = FindHeaderColumnSD(wsSource, "Deposit Type")
+            If headerRow > 0 And headerCol > 0 Then
+                ' Find last row in that column
+                lastRow = wsSource.Cells(wsSource.Rows.Count, headerCol).End(xlUp).Row
+                ' Use dictionary to collect unique values
+                Set dict = CreateObject("Scripting.Dictionary")
+                For Each cell In wsSource.Range(wsSource.Cells(headerRow + 1, headerCol), wsSource.Cells(lastRow, headerCol))
+                    v = CleanTrim(cell.Value)
+                    ' Skip blanks and values that match the header name
+                    If Len(v) > 0 Then
+                        If StrComp(v, "Deposit Type", vbTextCompare) <> 0 And LCase(Left(LTrim(v), 11)) <> "# deposits:" Then
+                            If Not dict.Exists(v) Then dict.Add v, 1
+                        End If
+                    End If
+                Next cell
+                ' Output unique values starting from merged range O9:P9
+                Set outputCell = ws.Range("O9:P9")
+                ' Clear existing contents starting from O9
+                ws.Range("O9:R19").ClearContents
+                ' Write unique values one by one into merged rows O:P
+                Dim key As Variant, i As Long
+                i = 0
+                For Each key In dict.keys
+                    Dim rngOut As Range
+                    Set rngOut = ws.Range("O" & 9 + i & ":P" & 9 + i)
+                    ' Only unmerge if already merged
+                    If rngOut.MergeCells Then rngOut.UnMerge
+                    ' Re-merge the cells for consistent formatting
+                    rngOut.Merge
+                    rngOut.Value = key
+                    rngOut.HorizontalAlignment = xlLeft
+                    rngOut.VerticalAlignment = xlCenter
+                    rngOut.WrapText = True
+                    ' Put "Yes" in the adjacent Q column
+                    ws.Range("Q" & 9 + i).Value = "Yes"
+                    ws.Range("Q" & 9 + i).HorizontalAlignment = xlCenter
+                    ws.Range("Q" & 9 + i).VerticalAlignment = xlCenter
+                    ws.Range("R" & 9 + i).ClearContents
+                    i = i + 1
+                Next key
+            Else
+                MsgBox "Header 'Deposit Type' not found in the selected file.", vbExclamation
+            End If
+            ' Close the opened file (no save)
+            wbSource.Close SaveChanges:=False
+            Application.DisplayAlerts = True
+            Application.ScreenUpdating = True
+        End If
+        ' Do nothing if user cancels
+    End With
+End Sub
+Sub GetChargeCodes()
+    Dim wsSD As Worksheet, wsGL As Worksheet
+    Dim lastRowSD As Long, lastRowGL As Long
+    Dim colO As Long, colR As Long
+    Dim colSourceName As Long, colVoyagerName As Long, colVoyagerCode As Long
+    Dim r As Long, found As Range
+    Dim depositName As String
+    Dim notFoundList As String
+    Set wsSD = ThisWorkbook.Sheets("Security Deposit")
+    Set wsGL = ThisWorkbook.Sheets("COA Mapping")
+    ' Find headers in Security Deposit sheet
+    colO = FindHeaderColumnSD(wsSD, "O") ' Actually, column O is fixed, could also just use 15
+    colR = FindHeaderColumnSD(wsSD, "R") ' Or 18
+    If colO = 0 Then colO = 15
+    If colR = 0 Then colR = 18
+    ' Find headers in COA Mapping sheet
+    colSourceName = FindHeaderColumnSD(wsGL, "Source Charge Code Name")
+    colVoyagerName = FindHeaderColumnSD(wsGL, "Voyager Charge Code Name")
+    colVoyagerCode = FindHeaderColumnSD(wsGL, "Voyager Charge Code")
+    If colSourceName = 0 Or colVoyagerName = 0 Or colVoyagerCode = 0 Then
+        MsgBox "Missing required headers in COA Mapping sheet.", vbCritical
+        Exit Sub
+    End If
+    ' Find last row in Security Deposit sheet
+    lastRowSD = wsSD.Cells(wsSD.Rows.Count, colO).End(xlUp).Row
+    notFoundList = ""
+    ' Loop through Security Deposit rows
+    For r = 9 To lastRowSD
+        depositName = Trim(wsSD.Cells(r, colO).Value)
+        If depositName <> "" Then
+            ' First try in Source Charge Code Name
+            Set found = wsGL.Columns(colSourceName).Find(What:=depositName, LookIn:=xlValues, LookAt:=xlWhole, MatchCase:=False)
+            If Not found Is Nothing Then
+                ' Found, pull corresponding Voyager Charge Code
+                wsSD.Cells(r, colR).Value = wsGL.Cells(found.Row, colVoyagerCode).Value
+            Else
+                ' Try in Voyager Charge Code Name
+                Set found = wsGL.Columns(colVoyagerName).Find(What:=depositName, LookIn:=xlValues, LookAt:=xlWhole, MatchCase:=False)
+                If Not found Is Nothing Then
+                    wsSD.Cells(r, colR).Value = wsGL.Cells(found.Row, colVoyagerCode).Value
+                Else
+                    ' Not found
+                    notFoundList = notFoundList & depositName & vbNewLine
+                End If
+            End If
+        End If
+    Next r
+    If notFoundList <> "" Then
+        MsgBox "Charge code not found for the following deposits:" & vbNewLine & notFoundList, vbExclamation
+    Else
+        MsgBox "All charge codes updated successfully.", vbInformation
+    End If
+End Sub
+Function FindHeaderRowSD(ws As Worksheet, ByVal headerName As String, Optional headerRowStart As Long = 1, Optional headerRowEnd As Long = 20) As Long
+    Dim r As Long
+    Dim c As Long
+    Dim cellText As String
+    Dim lastCol As Long, maxLastCol As Long
+    maxLastCol = 1
+    ' Find max last column across the search rows
+    For r = headerRowStart To headerRowEnd
+        lastCol = ws.Cells(r, ws.Columns.Count).End(xlToLeft).Column
+        If lastCol > maxLastCol Then maxLastCol = lastCol
+    Next r
+    ' Scan all rows and columns for the header
+    For r = headerRowStart To headerRowEnd
+        For c = 1 To maxLastCol
+            If Not IsError(ws.Cells(r, c).Value) Then
+                cellText = CleanTrim(Replace(Replace(ws.Cells(r, c).Value, vbCr, ""), vbLf, ""))
+                If StrComp(cellText, headerName, vbTextCompare) = 0 Then
+                    FindHeaderRowSD = r
+                    Exit Function
+                End If
+            End If
+        Next c
+    Next r
+    FindHeaderRowSD = 0
+End Function
+' Helper: Find first matching header row by checking multiple header names
+Function FindHeaderRowDynamicSD(ws As Worksheet, headerNames As Variant, Optional headerRowStart As Long = 1, Optional headerRowEnd As Long = 20) As Long
+    Dim name As Variant
+    Dim rowNum As Long
+    ' Ensure headerNames is an array
+'    If Not IsArray(headerNames) Then
+'        Dim tmpArray(0 To 0) As Variant
+'        tmpArray(0) = headerNames
+'        headerNames = tmpArray
+'    End If
+    For Each name In headerNames
+        rowNum = FindHeaderRowSD(ws, name, headerRowStart, headerRowEnd)
+        If rowNum <> 0 Then
+            FindHeaderRowDynamicSD = rowNum
+            Exit Function
+        End If
+    Next name
+    FindHeaderRowDynamicSD = 0
+End Function
+' Helper: Find column number by header name, optional header row (default 1)
+Function FindHeaderColumnSD(ws As Worksheet, ByVal headerName As String, Optional headerRowStart As Long = 1, Optional headerRowEnd As Long = 20) As Long
+    Dim r As Long
+    Dim c As Long
+    Dim cellText As String
+    Dim lastCol As Long
+    Dim maxLastCol As Long
+    maxLastCol = 1 ' Initialize
+    ' Find max last column across all rows in the search range
+    For r = headerRowStart To headerRowEnd
+        lastCol = ws.Cells(r, ws.Columns.Count).End(xlToLeft).Column
+        If lastCol > maxLastCol Then maxLastCol = lastCol
+    Next r
+    'Debug.Print "Max last column found between rows " & headerRowStart & " and " & headerRowEnd & ": " & maxLastCol
+    ' Scan all rows and columns up to maxLastCol
+    For r = headerRowStart To headerRowEnd
+        'Debug.Print "Row " & r & " maxLastCol = " & maxLastCol
+        For c = 1 To maxLastCol
+            If Not IsError(ws.Cells(r, c).Value) Then
+                cellText = Replace(Replace(ws.Cells(r, c).Value, vbCr, " "), vbLf, " ")
+                cellText = CleanTrim(cellText)
+                ' Exact match, case-insensitive
+                If StrComp(cellText, headerName, vbTextCompare) = 0 Then
+                    FindHeaderColumnSD = c
+                    Exit Function
+                End If
+            End If
+        Next c
+    Next r
+    FindHeaderColumnSD = 0
+End Function
+' Helper: Find first matching header column by checking multiple header names
+Function FindHeaderColumnDynamicSD(ws As Worksheet, headerNames As Variant, Optional headerRowStart As Long = 1, Optional headerRowEnd As Long = 20) As Long
+    Dim name As Variant
+    Dim colNum As Long
+    For Each name In headerNames
+        colNum = FindHeaderColumnSD(ws, name, headerRowStart, headerRowEnd)
+        If colNum <> 0 Then
+            FindHeaderColumnDynamicSD = colNum
+            Exit Function
+        End If
+    Next name
+    FindHeaderColumnDynamicSD = 0
+End Function
+Sub Generate_ETL_FinDeposits_Sheet()
+    On Error GoTo ErrHandler
+    Dim wbThis As Workbook, wbReport As Workbook
+    Dim wsDep As Worksheet, wsETL As Worksheet, wsReport As Worksheet
+    Dim filePath As String, propertyCode As String
+    Dim goLiveDate As Variant, firstDayPrevMonth As Date
+    Dim headerRowRR As Long
+    Dim colTenant As Long, colUnit As Long, colDepType As Long
+    Dim colBal As Long, colInDate As Long
+    Dim arrTenantHeaders As Variant, arrUnitHeaders As Variant
+    Dim destRow As Long, lastRow As Long, i As Long
+    Dim tenantName As String, tenantLast As String, tenantFirst As String
+    Dim cleanedFirst As String, commaPos As Long
+    Dim unitCode As String, depType As String
+    Dim amt As Variant, invDate As Variant, keyName As String
+    Dim depMap As Collection
+    Dim r As Long, depName As String, includeVal As String, chargeCode As String
+    Dim foundMatch As Boolean
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    '=== Initialize ===
+    Set wbThis = ThisWorkbook
+    Set wsDep = wbThis.Sheets("Security Deposit")
+    Set wsETL = wbThis.Sheets("ETL_FinDeposits")
+    filePath = Trim(wsDep.Range("C8").Value)
+    propertyCode = Trim(wsDep.Range("C11").Value)
+    goLiveDate = wsDep.Range("C13").Value
+    ' Validate inputs
+    If propertyCode = "" Then
+        MsgBox "Property Code missing.", vbExclamation
+        GoTo CleanExit
+    End If
+    If filePath = "" Or Dir(filePath) = "" Then
+        MsgBox "Invalid or missing deposit report file path.", vbExclamation
+        GoTo CleanExit
+    End If
+    If Not IsDate(goLiveDate) Then
+        MsgBox "Go Live Date invalid.", vbExclamation
+        GoTo CleanExit
+    End If
+    ' Calculate post month (month before GoLive)
+    Dim prevMonth As Long, prevYear As Long
+    If Month(goLiveDate) = 1 Then
+        prevMonth = 12
+        prevYear = Year(goLiveDate) - 1
+    Else
+        prevMonth = Month(goLiveDate) - 1
+        prevYear = Year(goLiveDate)
+    End If
+    firstDayPrevMonth = DateSerial(prevYear, prevMonth, 1)
+    '=== Open deposit report ===
+    Set wbReport = Workbooks.Open(filePath)
+    Set wsReport = wbReport.Sheets(1)
+    '=== Find column headers in report ===
+    arrTenantHeaders = Array("Name", "Tenant", "Tenant Name", "Resident", "Resident Name", "Person Name")
+    arrUnitHeaders = Array("Unit", "Unit Code", "Unit Number", "Apt Nbr", "Apt", "Apartment")
+    headerRowRR = FindHeaderRowDynamicSD(wsReport, arrTenantHeaders)
+    If headerRowRR = 0 Then
+        MsgBox "Cannot locate header row in deposit report.", vbCritical
+        GoTo CleanExit
+    End If
+    colTenant = FindHeaderColumnDynamicSD(wsReport, arrTenantHeaders)
+    colUnit = FindHeaderColumnDynamicSD(wsReport, arrUnitHeaders)
+    colDepType = FindHeaderColumnSD(wsReport, "Deposit Type", headerRowRR)
+    colBal = FindHeaderColumnSD(wsReport, "Balance On Hand", headerRowRR)
+    colInDate = FindHeaderColumnSD(wsReport, "Indate", headerRowRR)
+    If colTenant * colUnit * colDepType * colBal * colInDate = 0 Then
+        MsgBox "Missing required columns in deposit report.", vbCritical
+        GoTo CleanExit
+    End If
+    '=== Read mapping from Security Deposit sheet ===
+    Set depMap = New Collection
+    r = 9
+    Do While Trim(wsDep.Cells(r, "O").Value) <> ""
+        depName = Trim(wsDep.Cells(r, "O").Value)
+        includeVal = LCase(Trim(wsDep.Cells(r, "Q").Value))
+        chargeCode = Trim(wsDep.Cells(r, "R").Value)
+         '=== VALIDATION: if Include = Yes, Charge Code must be present ===
+        If includeVal = "yes" And chargeCode = "" Then
+            MsgBox "Error in Security Deposit mapping table: Deposit Type '" & depName & _
+                   "' is marked 'Yes' to Include but Charge Code is blank (Row " & r & ").", vbCritical
+            GoTo CleanExit
+        End If
+        If depName <> "" Then
+            depMap.Add Array(depName, includeVal, chargeCode)
+        End If
+        r = r + 1
+    Loop
+    '=== Prepare ETL sheet ===
+    wsETL.Visible = xlSheetVisible
+    wsETL.Rows("3:" & wsETL.Rows.Count).ClearContents
+    wsETL.Rows("3:" & wsETL.Rows.Count).Interior.ColorIndex = xlNone
+    Dim colTenantCode As Long, colChargeCode As Long, colAmt As Long
+    Dim colPropCode As Long, colPostMonth As Long, colInvDate As Long
+    Dim colIsRev As Long, colNotes As Long
+    colTenantCode = FindHeaderColumnSD(wsETL, "Tenant_Code", 2)
+    colChargeCode = FindHeaderColumnSD(wsETL, "Charge_Code", 2)
+    colAmt = FindHeaderColumnSD(wsETL, "Amount", 2)
+    colPropCode = FindHeaderColumnSD(wsETL, "Property_Code", 2)
+    colPostMonth = FindHeaderColumnSD(wsETL, "Post_Month", 2)
+    colInvDate = FindHeaderColumnSD(wsETL, "Invoice_Date", 2)
+    colIsRev = FindHeaderColumnSD(wsETL, "IsReverse_JE", 2)
+    colNotes = FindHeaderColumnSD(wsETL, "Notes", 2)
+    destRow = 3
+    lastRow = wsReport.Cells(wsReport.Rows.Count, colTenant).End(xlUp).Row
+    '=== Loop through report ===
+    For i = headerRowRR + 1 To lastRow
+        tenantName = Trim(wsReport.Cells(i, colTenant).Value)
+        unitCode = CleanUnitCodeSD(Trim(wsReport.Cells(i, colUnit).Value))
+        depType = Trim(wsReport.Cells(i, colDepType).Value)
+        amt = wsReport.Cells(i, colBal).Value
+        invDate = wsReport.Cells(i, colInDate).Value
+        If tenantName <> "" And unitCode <> "" And depType <> "" And amt <> 0 Then
+            ' Parse tenant name
+            commaPos = InStr(tenantName, ",")
+            If commaPos > 0 Then
+                tenantLast = Trim(Left(tenantName, commaPos - 1))
+                tenantFirst = Trim(Mid(tenantName, commaPos + 1))
+            Else
+                tenantLast = tenantName
+                tenantFirst = ""
+            End If
+            cleanedFirst = tenantFirst
+            Dim parts() As String
+            parts = Split(cleanedFirst, " ")
+            If UBound(parts) > 0 Then
+                Dim lastPart As String
+                lastPart = parts(UBound(parts))
+                If Len(lastPart) = 1 Or lastPart Like "[A-Za-z]." Then
+                    ReDim Preserve parts(0 To UBound(parts) - 1)
+                    cleanedFirst = Trim(Join(parts, " "))
+                End If
+            End If
+            keyName = unitCode & tenantLast & cleanedFirst
+            ' Check mapping
+            foundMatch = False
+            For Each itm In depMap
+                If StrComp(itm(0), depType, vbTextCompare) = 0 Then
+                    foundMatch = True
+                    If itm(1) = "yes" Then
+                        wsETL.Cells(destRow, colTenantCode).Value = keyName
+                        wsETL.Cells(destRow, colChargeCode).Value = itm(2)
+                        wsETL.Cells(destRow, colAmt).Value = amt
+                        wsETL.Cells(destRow, colPropCode).Value = propertyCode
+                        'wsETL.Cells(destRow, colPostMonth).Value = Format(firstDayPrevMonth, "mm/yyyy")
+                        wsETL.Cells(destRow, colPostMonth).Value = firstDayPrevMonth
+                        wsETL.Cells(destRow, colPostMonth).NumberFormat = "mm/dd/yyyy"
+                        wsETL.Cells(destRow, colInvDate).Value = invDate
+                        wsETL.Cells(destRow, colIsRev).Value = 1
+                        wsETL.Cells(destRow, colNotes).Value = "Beginning Balance Deposit"
+                        destRow = destRow + 1
+                    End If
+                    Exit For
+                End If
+            Next itm
+        End If
+    Next i
+    wsETL.Columns.AutoFit
+    MsgBox "ETL_FinDeposits populated successfully.", vbInformation
+CleanExit:
+    On Error Resume Next
+    If Not wbReport Is Nothing Then wbReport.Close False
+    Application.DisplayAlerts = True
+    Application.ScreenUpdating = True
+    Exit Sub
+ErrHandler:
+    MsgBox "Error: " & Err.Description, vbCritical
+    Resume CleanExit
+End Sub
+' Helper: Clean Unit Code (trim spaces, uppercase, remove trailing spaces)
+Function CleanUnitCodeSD(ByVal uCode As String) As String
+    Dim regEx As Object
+    ' Replace multiple spaces with single dash
+    Set regEx = CreateObject("VBScript.RegExp")
+    regEx.Pattern = "\s+"
+    regEx.Global = True
+    uCode = regEx.Replace(uCode, "-")
+    ' Remove all special characters except letters, numbers, and dash
+    regEx.Pattern = "[^A-Za-z0-9\-]"
+    uCode = regEx.Replace(uCode, "")
+    ' Remove duplicate dashes
+    regEx.Pattern = "-+"
+    uCode = regEx.Replace(uCode, "-")
+    ' Remove leading or trailing dashes
+    Do While Left(uCode, 1) = "-"
+        uCode = Mid(uCode, 2)
+    Loop
+    Do While Right(uCode, 1) = "-"
+        uCode = Left(uCode, Len(uCode) - 1)
+    Loop
+    CleanUnitCodeSD = uCode
+End Function
+Sub Generate_ETL_FinDeposits_CSV_Direct()
+    On Error GoTo ErrHandler
+    Dim wbThis As Workbook
+    Dim wsMain As Worksheet
+    Dim wsComm As Worksheet
+    Dim folderPath As String
+    Dim xlsxFullPath As String
+    Dim propertyCode As String
+    Dim lastRow As Long
+    Dim lastSlashPos As Long
+    Dim wasHidden As Boolean
+    Dim lastCell As Range
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Set wbThis = ThisWorkbook
+    Set wsMain = wbThis.Sheets("Security Deposit")
+    '--- Get folder path directly (no validation) ---
+    propertyCode = Trim(wsMain.Range("C11").Value)
+    folderPath = Trim(wsMain.Range("C8").Value)
+    lastSlashPos = InStrRev(folderPath, "\")
+    If lastSlashPos > 0 Then folderPath = Left(folderPath, lastSlashPos)
+    If Right(folderPath, 1) <> "\" Then folderPath = folderPath & "\"
+    '--- Reference ETL_CommUnits sheet ---
+    On Error Resume Next
+    Set wsComm = wbThis.Sheets("ETL_FinDeposits")
+    On Error GoTo 0
+    If wsComm Is Nothing Then
+        MsgBox "ETL_FinDeposits sheet not found.", vbCritical
+        GoTo CleanExit
+    End If
+    '--- Remember if the sheet was hidden ---
+    wasHidden = (wsComm.Visible <> xlSheetVisible)
+    wsComm.Visible = xlSheetVisible
+    '--- Check if there is any data ---
+    Set lastCell = wsComm.Cells.Find("*", SearchOrder:=xlByRows, SearchDirection:=xlPrevious)
+    If lastCell Is Nothing Or lastCell.Row < 3 Then
+        MsgBox "No data to export for ETL Object FinDeposits.", vbExclamation
+        GoTo RestoreVisibility
+    End If
+    lastRow = lastCell.Row
+    '--- Create temporary workbook for Excel ---
+    Dim wbTemp As Workbook, wsTemp As Worksheet
+    Set wbTemp = Workbooks.Add
+    Set wsTemp = wbTemp.Sheets(1)
+    '--- Copy title (row 1) and headers (row 2) ---
+    wsComm.Rows("1:2").Copy wsTemp.Rows(1)
+    '--- Copy data from row 3 onwards ---
+    wsComm.Rows("3:" & lastRow).Copy wsTemp.Rows(3)
+    '--- Construct Excel path ---
+    xlsxFullPath = folderPath & "ETL_FinDeposits_" & propertyCode & ".xlsx"
+    '--- Delete existing Excel if exists ---
+    If Dir(xlsxFullPath) <> "" Then Kill xlsxFullPath
+    '--- Save new Excel ---
+    wbTemp.SaveAs fileName:=xlsxFullPath, FileFormat:=xlOpenXMLWorkbook, CreateBackup:=False
+    wbTemp.Close SaveChanges:=False
+    MsgBox "ETL_FinDeposits Excel file generated successfully:" & vbCrLf & xlsxFullPath, vbInformation
+RestoreVisibility:
+    If wasHidden Then wsComm.Visible = xlSheetVeryHidden
+CleanExit:
+    Application.DisplayAlerts = True
+    Application.ScreenUpdating = True
+    Exit Sub
+ErrHandler:
+    MsgBox "Error: " & Err.Description, vbCritical
+    Resume RestoreVisibility
+End Sub
+Sub ClearFilterDataSD()
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets("Security Deposit")  ' <-- specify your sheet
+    ' Clear contents from specified merged cells
+    ws.Range("C8:K8").ClearContents
+    ws.Range("C11:D11").ClearContents
+    ws.Range("C13:D13").ClearContents
+End Sub
+Sub Clear_ETL_FinDeposits()
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets("ETL_FinDeposits")  ' Specify the sheet
+    ' Clear all data from row 3 downward
+    ws.Rows("3:" & ws.Rows.Count).ClearContents
+    ' Hide the sheet
+    ws.Visible = xlSheetHidden
+    MsgBox "ETL template cleared successfully.", vbInformation
+End Sub

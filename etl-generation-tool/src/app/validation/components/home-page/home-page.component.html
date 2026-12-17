@@ -1,0 +1,136 @@
+<div class="home-page page-shell page-shell--wide">
+  <header class="page-header page-header--flat">
+    <p class="page-eyebrow">Workflow</p>
+    <h1 class="page-title">Overview</h1>
+    <p class="page-lead">
+      {{ platform.platform().label }} validation: load files, validate each module, then review and download results.
+    </p>
+  </header>
+
+  @let next = status.nextAction();
+  <section class="next-card cta-card card-surface" aria-labelledby="next-title">
+    <span class="cta-icon" aria-hidden="true"><app-icon name="arrow-right" [size]="22" /></span>
+    <div class="cta-text">
+      <p class="page-eyebrow">Next step</p>
+      <h2 id="next-title" class="next-title">{{ next.title }}</h2>
+      <p class="next-hint">{{ next.hint }}</p>
+    </div>
+    <a class="btn btn-primary btn-lg btn-with-icon" [routerLink]="next.link">
+      {{ next.buttonLabel }}
+      <app-icon name="arrow-right" [size]="16" />
+    </a>
+  </section>
+
+  <section class="cafe-kpi-grid kpi-grid" aria-label="Summary">
+    <div class="cafe-kpi-card kpi-card card-surface kpi--info">
+      <span class="kpi-icon" aria-hidden="true"><app-icon name="building-2" [size]="20" /></span>
+      <div class="kpi-body">
+        <span class="kpi-card__label">Properties</span>
+        <strong class="kpi-card__value">{{ status.propertyCount() }}</strong>
+      </div>
+    </div>
+    <div class="cafe-kpi-card kpi-card card-surface kpi--info">
+      <span class="kpi-icon" aria-hidden="true"><app-icon name="clipboard-check" [size]="20" /></span>
+      <div class="kpi-body">
+        <span class="kpi-card__label">Modules validated</span>
+        <strong class="kpi-card__value">{{ status.modulesValidated() }}<span class="kpi-of">/{{ status.moduleCount() }}</span></strong>
+      </div>
+    </div>
+    <div class="cafe-kpi-card kpi-card card-surface kpi--pass">
+      <span class="kpi-icon" aria-hidden="true"><app-icon name="check-circle" [size]="20" /></span>
+      <div class="kpi-body">
+        <span class="kpi-card__label">Checks passed</span>
+        <strong class="kpi-card__value">{{ status.totals().passed }}</strong>
+      </div>
+    </div>
+    <div class="cafe-kpi-card kpi-card card-surface kpi--warn">
+      <span class="kpi-icon" aria-hidden="true"><app-icon name="alert-triangle" [size]="20" /></span>
+      <div class="kpi-body">
+        <span class="kpi-card__label">Warnings</span>
+        <strong class="kpi-card__value">{{ status.totals().warnings }}</strong>
+      </div>
+    </div>
+    <div class="cafe-kpi-card kpi-card card-surface kpi--err">
+      <span class="kpi-icon" aria-hidden="true"><app-icon name="x-circle" [size]="20" /></span>
+      <div class="kpi-body">
+        <span class="kpi-card__label">Errors</span>
+        <strong class="kpi-card__value">{{ status.totals().errors }}</strong>
+      </div>
+    </div>
+  </section>
+
+  @for (group of status.groups(); track group.id) {
+    <section class="module-section card shadow-sm card-surface" [attr.aria-label]="group.label">
+      <h2 class="module-section-title">{{ group.label }}</h2>
+      <div class="data-table-wrap">
+        <table class="table table-striped data-table module-table">
+          <thead>
+            <tr>
+              <th scope="col">Module</th>
+              <th scope="col">Files</th>
+              <th scope="col">Validation</th>
+              <th scope="col" class="actions-col"><span class="visually-hidden">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (m of group.modules; track m.id) {
+              <tr>
+                <th scope="row" class="module-name">
+                  <span class="module-cell">
+                    <span class="module-chip" aria-hidden="true"><app-icon [name]="moduleIcon(m.id)" [size]="18" /></span>
+                    {{ m.label }}
+                  </span>
+                </th>
+                <td>
+                  <span class="status-pill" [attr.data-state]="m.setupState" [attr.title]="status.setupTitle(m)">
+                    <app-icon [name]="m.setupState === 'ready' ? 'check-circle' : m.setupState === 'partial' ? 'clock' : 'upload-cloud'" [size]="13" />
+                    @switch (m.setupState) {
+                      @case ('ready') { All files loaded }
+                      @case ('partial') { {{ m.propertiesReady }}/{{ m.propertyTotal }} properties }
+                      @default { {{ m.propertyTotal === 0 ? 'No properties' : 'Files missing' }} }
+                    }
+                  </span>
+                </td>
+                <td>
+                  <span class="status-pill" [attr.data-state]="m.resultState" [attr.title]="status.resultTitle(m)">
+                    <app-icon
+                      [name]="m.resultState === 'pass' ? 'check-circle' : m.resultState === 'warning' ? 'alert-triangle' : m.resultState === 'error' ? 'x-circle' : 'clock'"
+                      [size]="13"
+                    />
+                    @switch (m.resultState) {
+                      @case ('pass') { Passed }
+                      @case ('warning') { Warnings }
+                      @case ('error') { Errors }
+                      @default { Not validated }
+                    }
+                  </span>
+                </td>
+                <td class="actions-col">
+                  <a class="btn btn-outline-primary btn-sm btn-with-icon" [routerLink]="['/validation/setup', m.id]">
+                    {{ m.validated > 0 ? 'Re-run' : m.setupState === 'ready' ? 'Validate' : 'Set up' }}
+                    <app-icon name="arrow-right" [size]="14" />
+                  </a>
+                  @if (m.validated > 0) {
+                    <a class="btn btn-link btn-sm" [routerLink]="['/validation/results', m.id]">View results</a>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  }
+
+  <section class="card-surface report-link cta-card">
+    <span class="cta-icon" aria-hidden="true"><app-icon name="file-search" [size]="22" /></span>
+    <div class="cta-text">
+      <h2 class="module-section-title">Client validation report</h2>
+      <p class="next-hint">Compare Voyager data with the client's own reports and download the annotated Excel file.</p>
+    </div>
+    <a class="btn btn-outline-primary btn-with-icon" routerLink="/validation/results/client-validation-report">
+      Open report
+      <app-icon name="arrow-right" [size]="16" />
+    </a>
+  </section>
+</div>

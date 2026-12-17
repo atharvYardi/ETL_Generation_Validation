@@ -1,0 +1,403 @@
+Attribute VB_Name = "Sources_Reasons"
+Sub Populate_ETL_Templates_SR(Optional ByVal RunSources As Boolean = True, Optional ByVal RunCancelReasons As Boolean = True)
+    Dim folderPath As String
+    Dim wbThis As Workbook
+    Dim wsMain As Worksheet
+    Dim fileName As String
+    Dim fullPath As String
+    Dim fileCount As Long
+
+    Set wbThis = ThisWorkbook
+    Set wsMain = wbThis.Sheets("Main_Filter")
+    
+    ' Step 1: Get folder path
+    folderPath = Trim(wsMain.Range("C13").Value)
+    
+    ' Step 1 checks
+    If folderPath = "" Then
+        MsgBox "Invalid or missing Compliance Workbook folder path.", vbExclamation, "Missing Folder"
+        Exit Sub
+    End If
+    
+    ' Ensure folder path ends with a backslash
+    If Right(folderPath, 1) <> "\" Then folderPath = folderPath & "\"
+    
+    ' Step 2: Loop through all Excel files in the folder
+    fileName = Dir(folderPath & "*.xls*")  ' includes .xlsx, .xlsm, .xls
+    
+    If fileName = "" Then
+        MsgBox "No Excel files found in the selected folder.", vbExclamation, "No Files Found"
+        Exit Sub
+    End If
+    
+    With ThisWorkbook
+    If RunSources Then .Sheets("ETL_ResSourceNames").Rows("3:" & Rows.Count).ClearContents
+    If RunSources Then .Sheets("ETL_ResSourceNames").Rows("3:" & Rows.Count).Interior.ColorIndex = xlNone
+    If RunCancelReasons Then .Sheets("ETL_ResCancelReasons").Rows("3:" & Rows.Count).ClearContents
+    If RunCancelReasons Then .Sheets("ETL_ResCancelReasons").Rows("3:" & Rows.Count).Interior.ColorIndex = xlNone
+    End With
+    
+    Application.ScreenUpdating = False
+    'Application.EnableEvents = False
+    
+    Do While fileName <> ""
+        fullPath = folderPath & fileName
+        fileCount = fileCount + 1
+        
+        ' Call each ETL template macro for this workbook
+         ' Conditional execution
+        'If RunSources Then Populate_ETL_ResSourceNames fullPath
+        'If RunCancelReasons Then Populate_ETL_ResCancelReasons fullPath
+        
+        If RunSources Then srcSuccess = Populate_ETL_ResSourceNames(fullPath) Or srcSuccess
+        If RunCancelReasons Then cancelSuccess = Populate_ETL_ResCancelReasons(fullPath) Or cancelSuccess
+        
+        ' Move to the next file
+        fileName = Dir
+    Loop
+    
+    'Application.EnableEvents = True
+    Application.ScreenUpdating = True
+    
+    ' Run validation AFTER population
+    'If RunSources Then ValidateSourceNames
+    'If RunCancelReasons Then ValidateETL_ResCancelReasons_Table
+    
+    ' Step 3: Show success messages
+    Dim msg As String
+    If RunSources And srcSuccess Then MsgBox "ETL_ResSourceNames populated successfully.", vbInformation 'msg = msg & "Resource Source Names were populated successfully." & vbCrLf
+    If RunCancelReasons And cancelSuccess Then MsgBox "ETL_ResCancelReasons populated successfully.", vbInformation 'msg = msg & "Resource Cancel Reasons were populated successfully." & vbCrLf
+    
+    
+    'MsgBox fileCount & " workbook(s) processed successfully.", vbInformation, "ETL Population Complete"
+End Sub
+    
+Function Populate_ETL_ResSourceNames(complianceWBPath As String) As Boolean
+    Dim wbSource As Workbook
+    Dim wsSource As Worksheet
+    Dim wsETL As Worksheet
+    Dim wsProperty As Worksheet
+    Dim lastRow As Long
+    Dim sourceData As Variant
+    Dim propertyCode As String
+    Dim i As Long
+    Dim NextRow As Long
+
+    On Error GoTo CleanFail
+    Application.ScreenUpdating = False
+    
+    ' Open Compliance Workbook in the background
+    Set wbSource = Workbooks.Open(complianceWBPath, ReadOnly:=True)
+    
+    ' Get property code
+    Set wsProperty = wbSource.Sheets("Property Control")
+    propertyCode = Trim(wsProperty.Range("B3").Value)
+    If propertyCode = "" Then GoTo CleanFail
+    
+    ' Set the Sources sheet
+    Set wsSource = wbSource.Sheets("Sources")
+    lastRow = wsSource.Cells(wsSource.Rows.Count, "A").End(xlUp).Row
+    If lastRow < 2 Then GoTo CleanFail
+    
+    sourceData = wsSource.Range("A2:A" & lastRow).Value
+    wbSource.Close False
+    
+    ' Set ETL sheet
+    Set wsETL = ThisWorkbook.Sheets("ETL_ResSourceNames")
+    wsETL.Visible = xlSheetVisible
+    
+    NextRow = wsETL.Cells(wsETL.Rows.Count, "A").End(xlUp).Row + 1
+    If NextRow < 3 Then NextRow = 3
+    
+    ' Populate data
+    For i = 1 To UBound(sourceData, 1)
+        If CleanTrim(sourceData(i, 1)) <> "" Then
+            wsETL.Cells(NextRow, 1).Value = propertyCode
+            wsETL.Cells(NextRow, 2).Value = ""
+            wsETL.Cells(NextRow, 3).Value = CleanTrim(sourceData(i, 1))
+            wsETL.Cells(NextRow, 4).Value = ""
+            NextRow = NextRow + 1
+        End If
+    Next i
+    
+    Populate_ETL_ResSourceNames = True
+    Application.ScreenUpdating = True
+    Exit Function
+
+CleanFail:
+    On Error Resume Next
+    If Not wbSource Is Nothing Then wbSource.Close False
+    Application.ScreenUpdating = True
+End Function
+    
+Function Populate_ETL_ResCancelReasons(complianceWBPath As String) As Boolean
+    Dim wbSource As Workbook
+    Dim wsSource As Worksheet
+    Dim wsETL As Worksheet
+    Dim wsProperty As Worksheet
+    Dim lastRow As Long, lastCol As Long
+    Dim propertyCode As String
+    Dim i As Long, col As Long
+    Dim reason As String
+    Dim etlRow As Long
+    Dim headerMap As Object
+
+    On Error GoTo CleanFail
+    Application.ScreenUpdating = False
+    
+    Set wbSource = Workbooks.Open(complianceWBPath, ReadOnly:=True)
+    Set wsProperty = wbSource.Sheets("Property Control")
+    propertyCode = Trim(wsProperty.Range("B3").Value)
+    If propertyCode = "" Then GoTo CleanFail
+    
+    Set wsSource = wbSource.Sheets("Results & Reasons")
+    lastRow = wsSource.Cells(wsSource.Rows.Count, "A").End(xlUp).Row
+    lastCol = wsSource.Cells(2, wsSource.Columns.Count).End(xlToLeft).Column
+    
+    Set headerMap = CreateObject("Scripting.Dictionary")
+    For col = 1 To lastCol
+        headerMap(Trim(wsSource.Cells(2, col).Value)) = col
+    Next col
+    
+    Dim requiredHeaders As Variant
+    requiredHeaders = Array("Description", "Contact Results", "Unqualified Results", "Cancel Application", "Denials", "Cancel MI")
+    For i = LBound(requiredHeaders) To UBound(requiredHeaders)
+        If Not headerMap.exists(requiredHeaders(i)) Then GoTo CleanFail
+    Next i
+    
+    Set wsETL = ThisWorkbook.Sheets("ETL_ResCancelReasons")
+    wsETL.Visible = xlSheetVisible
+    etlRow = wsETL.Cells(wsETL.Rows.Count, "A").End(xlUp).Row + 1
+    If etlRow < 3 Then etlRow = 3
+    
+    For i = 3 To lastRow
+reason = Trim(wsSource.Cells(i, headerMap("Description")).Value)
+
+' -----------------------------------------
+' CORRECTED REASON LOGIC (with capital N)
+' -----------------------------------------
+'If Len(reason) > 30 Then
+'
+'    ' Case 1: String starts with "Did not"
+'    If LCase(Left(reason, 7)) = "did not" Then
+'
+'        ' Remove "Did " (first 4 characters)
+'        reason = Mid(reason, 4)
+'        reason = LTrim(reason)   ' result: "not meet..."
+'
+'        ' Capitalize the first letter
+'        reason = UCase(Left(reason, 1)) & Mid(reason, 2)
+'
+'        ' Ensure final 30-character limit
+'        If Len(reason) > 30 Then
+'            reason = Left(reason, 30)
+'        End If
+'
+'    Else
+'        ' Normal case: Trim to 30 chars
+'        reason = Left(reason, 30)
+'    End If
+'
+'End If
+' -----------------------------------------
+
+
+
+        If reason <> "" Then
+            wsETL.Cells(etlRow, 1).Value = propertyCode
+            wsETL.Cells(etlRow, 2).Value = ""
+            wsETL.Cells(etlRow, 3).Value = reason
+            
+            If CleanTrim(wsSource.Cells(i, headerMap("Contact Results"))) <> "" Then wsETL.Cells(etlRow, 4).Value = -1
+            If CleanTrim(wsSource.Cells(i, headerMap("Unqualified Results"))) <> "" Then wsETL.Cells(etlRow, 5).Value = -1
+            If CleanTrim(wsSource.Cells(i, headerMap("Cancel Application"))) <> "" Then wsETL.Cells(etlRow, 6).Value = -1
+            If CleanTrim(wsSource.Cells(i, headerMap("Denials"))) <> "" Then wsETL.Cells(etlRow, 7).Value = -1
+            If CleanTrim(wsSource.Cells(i, headerMap("Cancel MI"))) <> "" Then wsETL.Cells(etlRow, 8).Value = -1
+            
+            etlRow = etlRow + 1
+        End If
+    Next i
+    
+    wbSource.Close False
+    Populate_ETL_ResCancelReasons = True
+    Application.ScreenUpdating = True
+    Exit Function
+
+CleanFail:
+    On Error Resume Next
+    If Not wbSource Is Nothing Then wbSource.Close False
+    Application.ScreenUpdating = True
+End Function
+Public Sub ValidateSourceNames()
+    Dim ws As Worksheet
+    Dim lastRow As Long
+    Dim colProp As Long, colSource As Long
+    Dim r As Long
+    
+    Set ws = Worksheets("ETL_ResSourceNames")
+    
+    ' Find dynamic columns once
+    colProp = Common.FindHeaderColumn(ws, "Property_Code", 2)
+    colSource = Common.FindHeaderColumn(ws, "Source_Name", 2)
+    
+    lastRow = ws.Cells(ws.Rows.Count, 1).End(xlUp).Row
+    
+    Application.ScreenUpdating = False
+    Application.EnableEvents = False
+    
+    ' Loop rows 3 to last
+    For r = 3 To lastRow
+        Call Sheet8.ValidateResSourceNames(ws, ws.Cells(r, colProp))
+        Call Sheet8.ValidateResSourceNames(ws, ws.Cells(r, colSource))
+    Next r
+    
+    Application.EnableEvents = True
+    Application.ScreenUpdating = True
+
+End Sub
+
+Function ExportSheetToCSV(sheetName As String, folderPathCell As Range, filePrefix As String) As Boolean
+    On Error GoTo ErrHandler
+    
+    Dim wbThis As Workbook
+    Dim ws As Worksheet
+    Dim folderPath As String
+    Dim csvFullPath As String
+    Dim wbCompliance As Workbook
+    Dim wsProperty As Worksheet
+    Dim lastCell As Range
+    Dim lastRow As Long
+    Dim lastSlashPos As Long
+    Dim wasHidden As Boolean
+    
+    ExportSheetToCSV = False ' Default: no export done
+    
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    
+    Set wbThis = ThisWorkbook
+    Set ws = Nothing
+    
+    ' Get the sheet reference safely
+    On Error Resume Next
+    Set ws = wbThis.Sheets(sheetName)
+    On Error GoTo 0
+    
+    If ws Is Nothing Then
+        MsgBox "Sheet '" & sheetName & "' not found.", vbCritical
+        GoTo CleanExit
+    End If
+    
+    ' Get folder path
+    folderPath = Trim(folderPathCell.Value)
+    
+    ' Normalize folder path to end with \
+    lastSlashPos = InStrRev(folderPath, "\")
+    If lastSlashPos > 0 Then folderPath = Left(folderPath, lastSlashPos)
+    If Right(folderPath, 1) <> "\" Then folderPath = folderPath & "\"
+    
+    ' Remember visibility and unhide sheet
+    wasHidden = (ws.Visible <> xlSheetVisible)
+    ws.Visible = xlSheetVisible
+    
+    ' Find last used cell in sheet
+    Set lastCell = ws.Cells.Find("*", SearchOrder:=xlByRows, SearchDirection:=xlPrevious)
+    
+    If lastCell Is Nothing Or lastCell.Row < 3 Then
+        ' No data to export (row 3 onwards)
+        GoTo RestoreVisibility
+    End If
+    
+    lastRow = lastCell.Row
+    
+    ' Create temporary workbook and copy data
+    Dim wbTemp As Workbook, wsTemp As Worksheet
+    Set wbTemp = Workbooks.Add
+    Set wsTemp = wbTemp.Sheets(1)
+    
+    ' Copy header rows 1 and 2
+    ws.Rows("1:2").Copy wsTemp.Rows(1)
+    ' Copy data from row 3 to lastRow
+    ws.Rows("3:" & lastRow).Copy wsTemp.Rows(3)
+    
+    ' Compose Excel file path
+    csvFullPath = folderPath & filePrefix & ".xlsx"
+    
+    ' Delete existing Excel file if any
+    If Dir(csvFullPath) <> "" Then Kill csvFullPath
+    
+    ' Save as Excel
+    wbTemp.SaveAs fileName:=csvFullPath, FileFormat:=xlOpenXMLWorkbook, CreateBackup:=False
+    wbTemp.Close SaveChanges:=False
+    
+    ExportSheetToCSV = True ' Export completed successfully
+    
+
+RestoreVisibility:
+    If wasHidden Then ws.Visible = xlSheetVeryHidden
+
+CleanExit:
+    Application.DisplayAlerts = True
+    Application.ScreenUpdating = True
+    Exit Function
+
+ErrHandler:
+    MsgBox "Error exporting '" & sheetName & "': " & Err.Description, vbCritical
+    Resume RestoreVisibility
+End Function
+
+Sub Export_Sources_Reasons_CSV(Optional ByVal ExportSources As Boolean = True, Optional ByVal ExportCancelReasons As Boolean = True)
+    Dim wsMain As Worksheet
+    Dim exportedSourceNames As Boolean
+    Dim exportedCancelReasons As Boolean
+    
+    Set wsMain = ThisWorkbook.Sheets("Main_Filter")
+    
+    ' --- Conditionally export Sources ETL ---
+    If ExportSources Then
+        exportedSourceNames = ExportSheetToCSV( _
+            sheetName:="ETL_ResSourceNames", _
+            folderPathCell:=wsMain.Range("C13"), _
+            filePrefix:="ETL_All_ResSourceNames")
+        
+        If Not exportedSourceNames Then
+            MsgBox "No data to export for 'ETL_ResSourceNames'.", vbExclamation
+        End If
+    End If
+    
+    ' --- Conditionally export Cancel Reasons ETL ---
+    If ExportCancelReasons Then
+        exportedCancelReasons = ExportSheetToCSV( _
+            sheetName:="ETL_ResCancelReasons", _
+            folderPathCell:=wsMain.Range("C13"), _
+            filePrefix:="ETL_All_ResCancelReasons")
+        
+        If Not exportedCancelReasons Then
+            MsgBox "No data to export for 'ETL_ResCancelReasons'.", vbExclamation
+        End If
+    End If
+End Sub
+
+Sub Clear_ETL_ResSourceNames()
+    Dim wsSourceNames As Worksheet
+    
+    ' Set references to sheet
+    Set wsSourceNames = ThisWorkbook.Sheets("ETL_ResSourceNames")
+    
+    ' Clear data from row 3 downwards in ETL_ResSourceNames and hide the sheet
+    wsSourceNames.Rows("3:" & wsSourceNames.Rows.Count).ClearContents
+    wsSourceNames.Visible = xlSheetHidden
+
+End Sub
+
+Sub Clear_ETL_Rescancelreasons()
+    Dim wsCancelReasons As Worksheet
+    
+    ' Set references to sheet
+    Set wsCancelReasons = ThisWorkbook.Sheets("ETL_Rescancelreasons")
+    
+    ' Clear data from row 3 downwards in ETL_Rescancelreasons and hide the sheet
+    wsCancelReasons.Rows("3:" & wsCancelReasons.Rows.Count).ClearContents
+    wsCancelReasons.Visible = xlSheetHidden
+End Sub
+
