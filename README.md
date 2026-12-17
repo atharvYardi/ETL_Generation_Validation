@@ -1,7 +1,3 @@
-<<<<<<< HEAD
-# ETL_Tool
-ETL Generation and Validation tool
-=======
 # ETL Generation and Validation Tool
 
 Browser-based tool that turns MRI Boston Post and RealPage source reports into Voyager ETL workbooks (ETL Generation)
@@ -110,4 +106,3 @@ or not) or wrap it as a service with a tool such as NSSM.
   the system font; the app keeps working.
 - Release notes and version dates shown in Help → Release Updates are in
   `src/app/layout/app-version.ts` and `src/app/layout/help-content.ts`.
->>>>>>> 5347784 (ETL Generation and Validation Tool: Angular app, docs, and Windows VM deployment files)
